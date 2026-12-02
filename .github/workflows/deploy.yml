@@ -1,0 +1,61 @@
+name: Publicar na Locaweb
+
+# Publica a pasta site/ em pacificadores.org/tenda_____00/ (só o que mudou), igual ao lira-site:
+# 1. Por HTTPS, pelo site/publicar.php (scripts/publicar.mjs). Sem senha: o GitHub emite um token
+#    assinado para esta execução (OIDC) e o publicar.php só aceita este repositório.
+# 2. Só se o HTTPS falhar e os Secrets de FTP existirem: envia por FTP. É o caminho do primeiro
+#    envio (a pasta no servidor ainda está vazia, sem o publicar.php). Depois que o HTTPS
+#    funcionar, apague os Secrets FTP_* (o FTP da hospedagem não tem criptografia).
+# Ações de terceiros fixadas pelo commit (não pela etiqueta), para não mudarem sem aviso.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "scripts/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # token OIDC que o publicar.php confere
+
+concurrency:
+  group: deploy-locaweb-tenda
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      FTP_CONFIGURADO: ${{ secrets.FTP_SERVER != '' && secrets.FTP_USERNAME != '' && secrets.FTP_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+
+      - name: Publicar por HTTPS
+        id: https
+        continue-on-error: true
+        run: node scripts/publicar.mjs
+
+      - name: Enviar por FTP (primeiro envio, ou reserva se o HTTPS falhar)
+        if: steps.https.outcome == 'failure' && env.FTP_CONFIGURADO == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ vars.FTP_PROTOCOL || 'ftp' }}
+          local-dir: ./site/
+          server-dir: ${{ vars.FTP_DIR || '/public_html/tenda_____00/' }}
+
+      - name: Falhou?
+        if: steps.https.outcome == 'failure' && env.FTP_CONFIGURADO != 'true'
+        run: |
+          echo "::error::A publicação por HTTPS falhou e não há FTP. No primeiro envio, cadastre os Secrets FTP_SERVER, FTP_USERNAME e FTP_PASSWORD (os mesmos do lira-site) e rode de novo em Actions > Publicar na Locaweb > Run workflow."
+          exit 1
