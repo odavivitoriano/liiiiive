@@ -3,3 +3,4 @@ package-lock.json
 site/cache/*
 !site/cache/.htaccess
 .DS_Store
+site/assets/radio/lista.json

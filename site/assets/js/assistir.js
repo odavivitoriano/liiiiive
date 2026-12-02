@@ -1,13 +1,105 @@
 /* tenda_____00 · página de quem assiste.
- * Procura a sala do celular, confere a assinatura (só aceita vídeo de quem tem a chave do
- * link de controle) e mostra o vídeo, sem áudio. Se a transmissão cair, tenta de novo sozinha. */
+ * Procura a sala da transmissão, confere a assinatura (só aceita vídeo de quem tem a chave do
+ * link de controle) e mostra o vídeo. Durante a live: botão de áudio (rádio + voz quando o
+ * microfone do controle está aberto) e chat. Tudo some quando a transmissão acaba. */
 {
   const CFG = window.TENDA;
-  const video = document.getElementById("video");
+  const $ = (id) => document.getElementById(id);
+  const video = $("video"), som = $("som"), radio = $("radio");
+  const painelChat = $("chat"), envio = $("envio"), inNome = $("nome"), inTexto = $("texto"), quem = $("quem");
+  const conteudo = $("conteudo");
   const SEM_SINAL = ["Sem transmissão", "A transmissão terminou ou não está ativa no momento."];
+  const GUARDA_NOME = "tenda_____00-nome";
 
   let peer = null, conn = null, chamada = null, verificado = false, nonce = "";
   let espera = null, prazo = null, chavePublica = null;
+  let aoVivo = false, somLigado = false, micAberto = false, faixas = null;
+  const R = { tocando: false, pos: 0, recebido: 0 };
+  let meuNome = "";
+  try { meuNome = localStorage.getItem(GUARDA_NOME) || ""; } catch (e) {}
+
+  const chat = Chat($("mensagens"));
+  carregaRadio().then((f) => { faixas = f; });
+
+  // Áudio (rádio + voz) ------------------------------------------------------------------
+  function desenhaSom() {
+    som.textContent = somLigado ? "Áudio on" : micAberto ? "Áudio off · toque para ouvir" : "Áudio off";
+    som.setAttribute("aria-pressed", somLigado ? "true" : "false");
+    som.dataset.chama = !somLigado && micAberto ? "sim" : "nao";
+  }
+
+  function sincronizaRadio() {
+    if (!faixas || !aoVivo || !somLigado || !R.tocando) { if (!radio.paused) radio.pause(); return; }
+    const agora = () => localizaRadio(faixas, R.pos + (performance.now() - R.recebido));
+    const { i, off } = agora();
+    if (radio.dataset.i !== String(i)) {
+      radio.dataset.i = String(i);
+      radio.src = RADIO_BASE + faixas[i].arquivo;
+      radio.addEventListener("loadedmetadata", () => {
+        const a = agora();
+        if (a.i === i) radio.currentTime = a.off;
+        if (somLigado && R.tocando) radio.play().catch(() => {});
+      }, { once: true });
+      radio.load();
+      return;
+    }
+    if (radio.readyState >= 1 && Math.abs(radio.currentTime - off) > 2) radio.currentTime = off;
+    if (radio.paused) radio.play().catch(() => {});
+  }
+  setInterval(sincronizaRadio, 1000);
+  radio.addEventListener("ended", sincronizaRadio);
+
+  som.addEventListener("click", () => {
+    somLigado = !somLigado;
+    video.muted = !somLigado;
+    if (somLigado) {
+      const p = video.play(); if (p && p.catch) p.catch(() => {});
+      // destrava o áudio no celular (precisa acontecer dentro do toque)
+      if (faixas) {
+        const { i } = localizaRadio(faixas, R.pos + (performance.now() - R.recebido));
+        if (radio.dataset.i !== String(i)) { radio.dataset.i = String(i); radio.src = RADIO_BASE + faixas[i].arquivo; }
+        radio.play().then(() => { if (!R.tocando) radio.pause(); sincronizaRadio(); }).catch(() => {});
+      }
+    } else radio.pause();
+    desenhaSom();
+  });
+
+  // Chat ---------------------------------------------------------------------------------
+  function desenhaNome() {
+    inNome.hidden = !!meuNome;
+    quem.hidden = !meuNome;
+    if (meuNome) quem.querySelector("b").textContent = meuNome;
+  }
+  quem.querySelector("button").addEventListener("click", () => {
+    meuNome = ""; try { localStorage.removeItem(GUARDA_NOME); } catch (e) {}
+    desenhaNome(); inNome.focus();
+  });
+  envio.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!meuNome) {
+      const n = inNome.value.replace(/\s+/g, " ").trim().slice(0, 24);
+      if (!n) { inNome.focus(); return; }
+      meuNome = n; try { localStorage.setItem(GUARDA_NOME, n); } catch (e2) {}
+      desenhaNome();
+    }
+    const texto = inTexto.value.replace(/\s+/g, " ").trim().slice(0, 280);
+    if (!texto) { inTexto.focus(); return; }
+    if (!conn || !verificado || !aoVivo) return;
+    conn.send({ t: "msg", nome: meuNome, texto });
+    inTexto.value = "";
+  });
+  desenhaNome();
+
+  // Ao vivo / sem sinal ------------------------------------------------------------------
+  function ficaAoVivo(sim) {
+    aoVivo = sim;
+    conteudo.dataset.aovivo = sim ? "sim" : "nao";
+    painelChat.hidden = !sim;
+    som.hidden = !sim;
+    if (!sim) { chat.limpa(); micAberto = false; R.tocando = false; radio.pause(); }
+    desenhaSom();
+    sincronizaRadio();
+  }
 
   const agenda = (ms) => { clearTimeout(espera); espera = setTimeout(tenta, ms); };
 
@@ -21,6 +113,7 @@
   const semSinal = (ms = 4000) => {
     limpa();
     video.srcObject = null;
+    ficaAoVivo(false);
     Palco.estado("offline", ...SEM_SINAL);
     agenda(ms);
   };
@@ -43,6 +136,52 @@
     } catch (e) { return false; }
   };
 
+  const estadoRadio = (r) => {
+    if (!r || typeof r !== "object") return;
+    R.tocando = !!r.tocando;
+    R.pos = Number(r.pos) || 0;
+    R.recebido = performance.now();
+    sincronizaRadio();
+  };
+
+  // Mensagens da transmissão (só depois de conferida a assinatura)
+  async function recebe(c, m) {
+    if (conn !== c || !m || typeof m !== "object") return;
+    if (m.t === "assinatura" && typeof m.s === "string" && m.s.length < 200) {
+      if (await confere(m.s)) { verificado = true; c.send({ t: "pronto" }); }
+      else semSinal(15000);
+      return;
+    }
+    if (m.t === "lotado") {
+      limpa();
+      Palco.estado("offline", "Transmissão lotada", "Tentando de novo em instantes.");
+      agenda(15000);
+      return;
+    }
+    if (!verificado) return;
+    switch (m.t) {
+      case "fim": semSinal(5000); break;
+      case "estado":
+        chat.limpa();
+        if (Array.isArray(m.historico)) m.historico.slice(-60).forEach((x) => chat.adiciona(x));
+        micAberto = !!m.mic;
+        estadoRadio(m.radio);
+        desenhaSom();
+        break;
+      case "chat": chat.adiciona(m.m); break;
+      case "apagar": if (typeof m.id === "string") chat.apaga(m.id); break;
+      case "radio": estadoRadio(m); break;
+      case "mic": micAberto = !!m.aberto; desenhaSom(); break;
+      case "recusado":
+        if (m.motivo === "nome") {
+          meuNome = ""; try { localStorage.removeItem(GUARDA_NOME); } catch (e) {}
+          desenhaNome();
+          chat.aviso("Esse nome não pode ser usado. Escolha outro.");
+        } else if (m.motivo === "rapido") chat.aviso("Calma: espere uns segundos para mandar de novo.");
+        break;
+    }
+  }
+
   function tenta() {
     if (!peer || peer.destroyed) return comeca();
     if (peer.disconnected) { peer.reconnect(); return agenda(4000); }
@@ -54,17 +193,7 @@
       nonce = B64.de(crypto.getRandomValues(new Uint8Array(24)));
       c.send({ t: "oi", n: nonce });
     });
-    c.on("data", async (m) => {
-      if (conn !== c || !m || typeof m !== "object") return;
-      if (m.t === "assinatura" && typeof m.s === "string" && m.s.length < 200) {
-        if (await confere(m.s)) { verificado = true; c.send({ t: "pronto" }); }
-        else semSinal(15000);
-      } else if (m.t === "lotado") {
-        limpa();
-        Palco.estado("offline", "Transmissão lotada", "Tentando de novo em instantes.");
-        agenda(15000);
-      } else if (m.t === "fim") semSinal(5000);
-    });
+    c.on("data", (m) => recebe(c, m));
     c.on("close", () => { if (conn === c) semSinal(); });
     c.on("error", () => { if (conn === c) semSinal(); });
   }
@@ -82,10 +211,12 @@
       vigia(c.peerConnection);
       c.on("stream", (s) => {
         if (chamada !== c) return;
+        video.muted = !somLigado;
         video.srcObject = s;
         const toca = video.play();
-        if (toca && toca.catch) toca.catch(() => {});
+        if (toca && toca.catch) toca.catch(() => { video.muted = true; somLigado = false; desenhaSom(); video.play().catch(() => {}); });
         Palco.estado("aovivo");
+        ficaAoVivo(true);
       });
       c.on("close", () => { if (chamada === c) semSinal(); });
       c.on("error", () => { if (chamada === c) semSinal(); });
@@ -94,7 +225,7 @@
       if (e.type === "peer-unavailable") semSinal(5000);
       else if (["network", "server-error", "socket-error", "socket-closed", "browser-incompatible"].includes(e.type)) {
         limpa();
-        if (!video.srcObject) Palco.estado("offline", ...SEM_SINAL);
+        if (!video.srcObject) { ficaAoVivo(false); Palco.estado("offline", ...SEM_SINAL); }
         clearTimeout(espera);
         espera = setTimeout(comeca, 8000);
       }
@@ -102,6 +233,7 @@
     peer.on("disconnected", () => setTimeout(() => { if (peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 3000));
   }
 
+  ficaAoVivo(false);
   Palco.estado("offline", "Conectando", "Procurando a transmissão.");
   if (!window.Peer || !window.crypto || !crypto.subtle) Palco.estado("offline", ...SEM_SINAL);
   else comeca();
@@ -111,5 +243,5 @@
     if (document.visibilityState === "visible" && !chamada) agenda(300);
   });
   addEventListener("pagehide", () => { limpa(); clearTimeout(espera); if (peer) peer.destroy(); });
-  addEventListener("pageshow", (e) => { if (e.persisted) { Palco.estado("offline", ...SEM_SINAL); comeca(); } });
+  addEventListener("pageshow", (e) => { if (e.persisted) { ficaAoVivo(false); Palco.estado("offline", ...SEM_SINAL); comeca(); } });
 }

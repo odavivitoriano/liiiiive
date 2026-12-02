@@ -8,7 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <title>tenda_____00 · controle</title>
 <link rel="preload" href="/tenda_____00/assets/fonts/geist-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/tenda_____00/assets/css/tenda.css?v=2">
+<link rel="stylesheet" href="/tenda_____00/assets/css/tenda.css?v=3">
 </head>
 <body class="controle">
 <header class="topo">
@@ -16,24 +16,46 @@
   <h1 class="titulo">tenda_____00</h1>
   <a class="insta" href="https://www.instagram.com/tenda_____00/" target="_blank" rel="noopener">@tenda_____00</a>
 </header>
-<main class="palco" id="palco" data-estado="offline">
-  <canvas id="ruido" width="192" height="108" aria-hidden="true"></canvas>
-  <video id="video" muted autoplay playsinline disablepictureinpicture disableremoteplayback aria-label="Prévia da câmera"></video>
-  <p class="aviso" id="aviso" role="status" aria-live="polite">Carregando</p>
-  <span class="selo" aria-hidden="true"></span>
-</main>
-<section class="barra" id="barra" data-aovivo="nao" aria-label="Controle da transmissão">
-  <span class="estado" id="status" role="status">Desligado</span>
-  <span class="contagem" id="contagem">0 espectadores</span>
-  <div class="botoes">
-    <label class="escolha"><span class="sr">Câmera</span><select id="camera" disabled><option>Câmera</option></select></label>
-    <button type="button" id="iniciar" disabled>Ligar câmera</button>
-    <button type="button" id="copiar">Copiar link</button>
+<div class="conteudo" id="conteudo" data-aovivo="nao">
+  <div class="coluna">
+    <main class="palco" id="palco" data-estado="offline">
+      <canvas id="ruido" width="192" height="108" aria-hidden="true"></canvas>
+      <video id="video" muted autoplay playsinline disablepictureinpicture disableremoteplayback aria-label="Prévia da câmera"></video>
+      <p class="aviso" id="aviso" role="status" aria-live="polite">Carregando</p>
+      <span class="selo" aria-hidden="true"></span>
+    </main>
+    <section class="barra" id="barra" data-aovivo="nao" aria-label="Controle da transmissão">
+      <div class="linha">
+        <span class="estado" id="status" role="status">Desligado</span>
+        <span class="contagem" id="contagem">0 espectadores</span>
+      </div>
+      <div class="botoes">
+        <label class="escolha"><span class="sr">Câmera</span><select id="camera" disabled><option>Câmera</option></select></label>
+        <button type="button" id="iniciar" disabled>Ligar câmera</button>
+        <button type="button" id="mic" disabled>Abrir microfone</button>
+        <button type="button" id="copiar">Copiar link</button>
+      </div>
+      <div class="linha" id="linha-radio" hidden>
+        <span class="faixa" id="faixa">Rádio</span>
+        <button type="button" id="bradio">Pausar rádio</button>
+      </div>
+    </section>
   </div>
-</section>
+  <aside class="chat" id="chat" aria-label="Chat da transmissão" hidden>
+    <div class="caixa">
+      <ol class="mensagens" id="mensagens" aria-live="polite"></ol>
+      <form class="envio" id="envio" autocomplete="off">
+        <div class="linha-envio">
+          <input id="texto" name="texto" maxlength="280" placeholder="Mensagem como tenda_____00" aria-label="Mensagem" enterkeyhint="send">
+          <button type="submit">Enviar</button>
+        </div>
+      </form>
+    </div>
+  </aside>
+</div>
 <script src="/tenda_____00/assets/js/config.js?v=1"></script>
 <script src="/tenda_____00/assets/js/peerjs.min.js?v=1.5.5"></script>
-<script src="/tenda_____00/assets/js/comum.js?v=1"></script>
-<script src="/tenda_____00/assets/js/controle.js?v=2"></script>
+<script src="/tenda_____00/assets/js/comum.js?v=3"></script>
+<script src="/tenda_____00/assets/js/controle.js?v=3"></script>
 </body>
 </html>

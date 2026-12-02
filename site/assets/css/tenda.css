@@ -81,20 +81,87 @@ a { color: inherit; }
 .palco[data-estado="aovivo"] canvas,
 .palco[data-estado="aovivo"] .aviso { display: none; }
 
+/* Vídeo + chat: o chat só aparece ao vivo (coluna à direita no computador, embaixo no celular) */
+.conteudo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+.conteudo[data-aovivo="sim"] { --reserva: 166px; }
+.coluna { min-width: 0; }
+.sob { display: flex; justify-content: center; min-height: 44px; padding-top: 4px; }
+.som {
+  min-height: 44px; padding: 0 14px;
+  border: 0; background: transparent; color: var(--cinza);
+  font: inherit; font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer;
+}
+.som[aria-pressed="true"] { color: var(--tinta); }
+.som[data-chama="sim"] { color: var(--tinta); animation: pulsa 1.2s ease-in-out infinite; }
+
+.chat { position: relative; min-height: 300px; }
+.chat .caixa {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  border: 1px solid var(--linha); border-radius: 10px; background: #070707; overflow: hidden;
+}
+.mensagens {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  list-style: none; margin: 0; padding: 14px 14px 6px;
+  font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.mensagens li { padding: 3px 0; }
+.mensagens b { font-weight: 500; color: var(--cinza); }
+.mensagens .oficial b { color: var(--tinta); font-weight: 700; }
+.mensagens .oficial b::after { content: " ●"; color: var(--vivo); font-size: 9px; vertical-align: 2px; }
+.mensagens .sistema { color: var(--cinza); font-size: 12px; }
+.mensagens .acoes { display: inline-flex; gap: 8px; margin-left: 8px; }
+.mensagens .acoes button {
+  border: 0; padding: 2px 0; background: none; color: #6f6f6f; cursor: pointer;
+  font: inherit; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; text-decoration: underline; text-underline-offset: 2px;
+}
+.mensagens .acoes button:hover { color: var(--tinta); }
+.envio { display: grid; gap: 8px; padding: 10px; border-top: 1px solid var(--linha); }
+.quem { font-size: 12px; color: var(--cinza); }
+.quem b { color: var(--tinta); font-weight: 500; }
+.quem button { border: 0; background: none; color: var(--cinza); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; padding: 4px; }
+.linha-envio { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.envio input {
+  min-height: 44px; width: 100%; padding: 0 16px;
+  border: 1px solid var(--linha); border-radius: 999px; background: #000; color: var(--tinta);
+  font: inherit; font-size: 16px;
+}
+.envio input::placeholder { color: #6f6f6f; }
+.envio input:focus-visible { outline: 2px solid var(--tinta); outline-offset: 1px; }
+.envio button[type="submit"] {
+  min-height: 44px; padding: 0 16px; border: 1px solid var(--tinta); border-radius: 999px;
+  background: var(--tinta); color: #000; font: inherit; font-size: 12px; font-weight: 500;
+  letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer;
+}
+@media (min-width: 901px) {
+  .conteudo[data-aovivo="sim"] { grid-template-columns: minmax(0, 1fr) clamp(280px, 26vw, 360px); align-items: stretch; }
+  .envio input { font-size: 14px; }
+}
+@media (max-width: 900px) {
+  .chat { height: clamp(300px, 55svh, 520px); }
+}
+
 /* Controle (só na página de controle) */
-.controle { --reserva: 190px; }
+.controle { --reserva: 200px; }
+.controle .conteudo[data-aovivo="sim"] { --reserva: 270px; }
 .barra {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px 14px;
+  gap: 10px;
   padding-top: 16px;
   font-size: 12px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--cinza);
 }
+.barra .linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; }
+.barra .linha[hidden] { display: none; }
+.faixa { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-size: 13px; }
+.faixa::before { content: "♪ "; }
+#mic[data-aberto] { background: var(--vivo); border-color: var(--vivo); color: #fff; }
+#bradio[data-tocando] { border-color: #555; }
+.palco[data-modo="aovivo"][data-mic="sim"] .selo::before { content: "● Ao vivo · microfone aberto"; }
 .estado { display: inline-flex; align-items: center; gap: 8px; }
 .estado::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #555; flex: none; }
 .barra[data-aovivo="sim"] .estado { color: var(--tinta); }
@@ -149,6 +216,8 @@ a { color: inherit; }
 @media (max-width: 640px) {
   :root { --reserva: 128px; }
   .controle { --reserva: 250px; }
+  .controle .conteudo[data-aovivo="sim"] { --reserva: 330px; }
+  .conteudo[data-aovivo="sim"] { --reserva: 176px; }
   body { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); padding-top: max(14px, env(safe-area-inset-top)); }
   .topo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 12px; padding-bottom: 14px; font-size: 12px; }
   .titulo { grid-column: 1 / -1; grid-row: 1; justify-self: center; font-size: 22px; }
@@ -169,4 +238,5 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .palco video { transition: none; }
   .barra[data-aovivo="sim"] .estado::before { animation: none; }
+  .som[data-chama="sim"] { animation: none; }
 }

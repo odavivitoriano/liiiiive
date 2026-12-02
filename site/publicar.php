@@ -35,10 +35,10 @@ $EVENTOS         = array('push', 'workflow_dispatch');
 
 $PEDIDO_MAX      = 1536 * 1024;   // cada pedido leva no máximo uma parte de ~512 KB em base64
 $PARTE_MAX       = 600 * 1024;
-$ARQUIVO_MAX     = 20 * 1024 * 1024;
+$ARQUIVO_MAX     = 30 * 1024 * 1024;   // MP3 da rádio: até ~30 MB (o envio é em até 64 partes de 512 KB)
 $MANIFESTO_MAX   = 2000;
 $EXTENSOES       = array('html', 'css', 'js', 'mjs', 'json', 'php', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'ico',
-                         'woff', 'woff2', 'ttf', 'otf', 'txt', 'xml', 'webmanifest', 'pdf', 'map');
+                         'woff', 'woff2', 'ttf', 'otf', 'txt', 'xml', 'webmanifest', 'pdf', 'map', 'mp3');
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');

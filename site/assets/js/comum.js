@@ -88,6 +88,72 @@
       return Uint8Array.from(s, (c) => c.charCodeAt(0));
     },
   };
+  // Chat: desenha as mensagens (sempre como texto, nunca como HTML)
+  window.Chat = (lista, opcoes = {}) => {
+    const MAX = 120;
+    const botao = (rotulo, acao) => {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = rotulo;
+      b.addEventListener("click", acao); return b;
+    };
+    const busca = (id) => [...lista.children].find((li) => li.dataset.id === id);
+    const desce = (forcar) => {
+      const perto = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 80;
+      if (forcar || perto) lista.scrollTop = lista.scrollHeight;
+    };
+    return {
+      adiciona(m) {
+        if (!m || typeof m.id !== "string" || busca(m.id)) return;
+        const perto = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 80;
+        const li = document.createElement("li");
+        li.dataset.id = m.id;
+        if (m.oficial) li.className = "oficial";
+        const n = document.createElement("b"); n.textContent = String(m.nome || "").slice(0, 24);
+        const t = document.createElement("span"); t.textContent = String(m.texto || "").slice(0, 280);
+        li.append(n, " ", t);
+        if (opcoes.moderar) {
+          const a = document.createElement("span"); a.className = "acoes";
+          a.append(botao("apagar", () => opcoes.moderar("apagar", m)));
+          if (!m.oficial) a.append(botao("silenciar", () => opcoes.moderar("silenciar", m)));
+          li.append(a);
+        }
+        lista.append(li);
+        while (lista.children.length > MAX) lista.firstElementChild.remove();
+        if (perto) lista.scrollTop = lista.scrollHeight;
+      },
+      aviso(texto) {
+        const ultimo = lista.lastElementChild;
+        if (ultimo && ultimo.className === "sistema" && ultimo.textContent === texto) return desce(true);
+        const li = document.createElement("li"); li.className = "sistema"; li.textContent = texto;
+        lista.append(li); desce(true);
+      },
+      apaga(id) { const li = busca(id); if (li) li.remove(); },
+      limpa() { lista.textContent = ""; },
+    };
+  };
+
+  // Rádio: lista de faixas (gerada no GitHub a partir dos MP3 da pasta assets/radio/)
+  window.RADIO_BASE = "/tenda_____00/assets/radio/";
+  window.carregaRadio = async () => {
+    try {
+      const r = await fetch(RADIO_BASE + "lista.json", { cache: "no-cache" });
+      if (!r.ok) return null;
+      const j = await r.json();
+      const f = (Array.isArray(j.faixas) ? j.faixas : []).filter((x) =>
+        x && typeof x.arquivo === "string" && /^[A-Za-z0-9_.-]+\.mp3$/.test(x.arquivo) && Number(x.duracao) > 1);
+      return f.length ? f.map((x) => ({ arquivo: x.arquivo, titulo: String(x.titulo || x.arquivo).slice(0, 80), duracao: Number(x.duracao) })) : null;
+    } catch (e) { return null; }
+  };
+  // Posição da rádio (ms desde o começo da lista, que se repete) → faixa e segundo dentro dela
+  window.localizaRadio = (faixas, ms) => {
+    const total = faixas.reduce((s, f) => s + f.duracao, 0);
+    let t = (((ms / 1000) % total) + total) % total;
+    for (let i = 0; i < faixas.length; i++) {
+      if (t < faixas[i].duracao) return { i, off: t };
+      t -= faixas[i].duracao;
+    }
+    return { i: 0, off: 0 };
+  };
+
   window.ALGORITMO = { name: "ECDSA", namedCurve: "P-256" };
   window.ASSINATURA = { name: "ECDSA", hash: "SHA-256" };
   window.mensagemDaProva = (nonce, quem) => new TextEncoder().encode(`tenda_____00|${nonce}|${quem}`);

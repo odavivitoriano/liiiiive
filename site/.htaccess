@@ -37,13 +37,15 @@ DirectoryIndex index.html
   <FilesMatch "\.html$">
     Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'; upgrade-insecure-requests"
   </FilesMatch>
-  # Só a página de controle pode pedir a câmera (sem microfone), e ela fica fora dos buscadores
+  # Só a página de controle pode pedir a câmera e o microfone, e ela fica fora dos buscadores
   <FilesMatch "^controle\.html$">
-    Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()"
+    Header always set Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), browsing-topics=()"
     Header always set X-Robots-Tag "noindex, nofollow"
     Header always set Referrer-Policy "no-referrer"
   </FilesMatch>
 </IfModule>
+
+AddType audio/mpeg .mp3
 
 <IfModule mod_deflate.c>
   AddOutputFilterByType DEFLATE text/html text/css text/plain text/javascript application/javascript application/x-javascript application/json image/svg+xml
@@ -56,5 +58,7 @@ DirectoryIndex index.html
   ExpiresByType application/x-javascript "access plus 30 days"
   ExpiresByType font/woff2 "access plus 1 year"
   ExpiresByType application/font-woff2 "access plus 1 year"
+  ExpiresByType audio/mpeg "access plus 30 days"
   ExpiresByType text/html "access plus 0 seconds"
+  ExpiresByType application/json "access plus 0 seconds"
 </IfModule>

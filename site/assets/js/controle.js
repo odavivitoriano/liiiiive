@@ -1,31 +1,48 @@
 /* tenda_____00 · página de controle (só para quem transmite).
  * 1. Prévia: a câmera abre só aqui, ninguém mais vê. Dá para escolher a câmera na lista
  *    (no Mac aparece o iPhone pela Câmera de Continuidade). A escolha fica guardada.
- * 2. Iniciar: abre a sala no servidor de sinalização e envia o vídeo (sem áudio) para cada
- *    pessoa que chega, depois de provar com a chave do link de controle que é a transmissão oficial. */
+ * 2. Iniciar: abre a sala no servidor de sinalização e envia o vídeo para cada pessoa que chega,
+ *    depois de provar com a chave do link de controle que é a transmissão oficial.
+ * 3. Durante a live: microfone (abre e fecha), rádio (pausa e continua, igual para todos)
+ *    e chat. O chat passa por aqui e não fica guardado em lugar nenhum: some ao encerrar. */
 {
   const CFG = window.TENDA;
   const $ = (id) => document.getElementById(id);
   const palco = $("palco"), video = $("video"), barra = $("barra"), status = $("status"), contagem = $("contagem");
-  const bIniciar = $("iniciar"), bCopiar = $("copiar"), lista = $("camera");
-  const GUARDA = "tenda_____00-chave", GUARDA_CAMERA = "tenda_____00-camera";
+  const bIniciar = $("iniciar"), bCopiar = $("copiar"), lista = $("camera"), bMic = $("mic");
+  const linhaRadio = $("linha-radio"), faixaAtual = $("faixa"), bRadio = $("bradio");
+  const conteudo = $("conteudo"), painelChat = $("chat"), envio = $("envio"), inTexto = $("texto");
+  const GUARDA = "tenda_____00-chave", GUARDA_CAMERA = "tenda_____00-camera", GUARDA_RADIO = "tenda_____00-radio";
   const DESLIGADA = ["Câmera desligada", "Toque em ligar câmera para ver a prévia."];
+  const NOME_OFICIAL = "tenda_____00";
 
   let chave = null, stream = null, peer = null, ligado = false, abrindo = false;
   let tentativa = null, trava = null, confirma = null, escolhida = null;
-  const conexoes = new Map(); // id de quem assiste → { conn, call }
+  let mic = null, ctxAudio = null, silencio = null, faixas = null;
+  const conexoes = new Map(); // id de quem assiste → { conn, call, pronto, envios }
+  let mensagens = [], seq = 0;
+  const silenciados = new Set();
+  const radio = { tocando: false, base: 0, marco: 0 };
   try { escolhida = localStorage.getItem(GUARDA_CAMERA); } catch (e) {}
 
   const mostra = (texto, aoVivo) => { status.textContent = texto; barra.dataset.aovivo = aoVivo ? "sim" : "nao"; };
   const ativos = () => { let n = 0; for (const x of conexoes.values()) if (x.call) n++; return n; };
   const conta = () => { const n = ativos(); contagem.textContent = `${n} ${n === 1 ? "espectador" : "espectadores"}`; };
   const modo = (m) => { palco.dataset.modo = m; }; // "", "previa" ou "aovivo" (selo sobre o vídeo)
+  const enviaTodos = (msg) => { for (const x of conexoes.values()) if (x.pronto) { try { x.conn.send(msg); } catch (e) {} } };
 
   function botoes() {
     if (ligado) { bIniciar.textContent = confirma ? "Tocar de novo para encerrar" : "Encerrar"; bIniciar.dataset.ligado = "sim"; }
     else { bIniciar.textContent = stream ? "Iniciar transmissão" : "Ligar câmera"; delete bIniciar.dataset.ligado; }
     bIniciar.disabled = !chave || abrindo;
     lista.disabled = !stream || abrindo || lista.options.length < 2;
+    bMic.disabled = !ligado;
+    bMic.textContent = mic ? "Fechar microfone" : "Abrir microfone";
+    if (mic) bMic.dataset.aberto = "sim"; else delete bMic.dataset.aberto;
+    palco.dataset.mic = mic ? "sim" : "nao";
+    conteudo.dataset.aovivo = ligado ? "sim" : "nao";
+    painelChat.hidden = !ligado;
+    desenhaRadio();
   }
 
   const assina = async (nonce, quem) => B64.de(await crypto.subtle.sign(ASSINATURA, chave, mensagemDaProva(nonce, quem)));
@@ -41,6 +58,8 @@
     return s;
   }
 
+  const remetente = (pc, tipo) => pc && pc.getSenders().find((s) => (s.track ? s.track.kind === tipo : false));
+
   function usa(novo) {
     const antigo = stream;
     stream = novo;
@@ -48,8 +67,7 @@
     const toca = video.play(); if (toca && toca.catch) toca.catch(() => {});
     const t = novo.getVideoTracks()[0];
     for (const x of conexoes.values()) {
-      const pc = x.call && x.call.peerConnection;
-      const s = pc && pc.getSenders().find((s) => !s.track || s.track.kind === "video");
+      const s = remetente(x.call && x.call.peerConnection, "video");
       if (s) s.replaceTrack(t).catch(() => {});
     }
     if (antigo && antigo !== novo) antigo.getTracks().forEach((x) => x.stop());
@@ -132,6 +150,131 @@
     atualizaLista();
   }
 
+  // Microfone --------------------------------------------------------------------------
+  // A transmissão sempre leva uma faixa de áudio; fechada, ela é silêncio. Abrir o microfone
+  // só troca o silêncio pela voz, sem derrubar ninguém.
+  function trilhaSilenciosa() {
+    if (!silencio || silencio.readyState === "ended") {
+      if (!ctxAudio) ctxAudio = new (window.AudioContext || window.webkitAudioContext)();
+      silencio = ctxAudio.createMediaStreamDestination().stream.getAudioTracks()[0];
+    }
+    return silencio;
+  }
+  const trocaAudio = (t) => {
+    for (const x of conexoes.values()) {
+      const s = remetente(x.call && x.call.peerConnection, "audio");
+      if (s) s.replaceTrack(t).catch(() => {});
+    }
+  };
+  async function abreMic() {
+    if (!ligado || mic) return;
+    bMic.disabled = true;
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false,
+      });
+      mic = s.getAudioTracks()[0];
+      mic.addEventListener("ended", () => { if (mic) fechaMic(); });
+      trocaAudio(mic);
+      enviaTodos({ t: "mic", aberto: true });
+    } catch (e) {
+      mostra("Sem acesso ao microfone", true);
+      setTimeout(() => { if (ligado) mostra("Ao vivo", true); }, 3000);
+    }
+    botoes();
+  }
+  function fechaMic() {
+    const t = mic; mic = null;
+    if (t) { trocaAudio(trilhaSilenciosa()); t.stop(); }
+    enviaTodos({ t: "mic", aberto: false });
+    botoes();
+  }
+
+  // Rádio ------------------------------------------------------------------------------
+  // A posição é contada aqui e mandada para todos; cada pessoa toca o MP3 no mesmo ponto.
+  const posRadio = () => (radio.tocando ? radio.base + (performance.now() - radio.marco) : radio.base);
+  const estadoRadio = () => (faixas ? { tocando: radio.tocando, pos: Math.round(posRadio()) } : null);
+  const guardaRadio = () => { try { localStorage.setItem(GUARDA_RADIO, String(Math.round(posRadio()))); } catch (e) {} };
+  function enviaRadio() { const e = estadoRadio(); if (e) enviaTodos({ t: "radio", ...e }); desenhaRadio(); }
+  function desenhaRadio() {
+    linhaRadio.hidden = !faixas || !ligado;
+    if (!faixas) return;
+    const { i } = localizaRadio(faixas, posRadio());
+    faixaAtual.textContent = `${radio.tocando ? "Tocando" : "Pausada"} · ${faixas[i].titulo}`;
+    bRadio.textContent = radio.tocando ? "Pausar rádio" : "Continuar rádio";
+    if (radio.tocando) bRadio.dataset.tocando = "sim"; else delete bRadio.dataset.tocando;
+  }
+  function radioComeca() {
+    if (!faixas) return;
+    let base = 0;
+    try { base = Number(localStorage.getItem(GUARDA_RADIO)) || 0; } catch (e) {}
+    radio.base = base; radio.marco = performance.now(); radio.tocando = true;
+  }
+  function radioPara() { radio.base = posRadio(); radio.marco = performance.now(); radio.tocando = false; guardaRadio(); }
+  bRadio.addEventListener("click", () => {
+    if (!ligado || !faixas) return;
+    if (radio.tocando) radioPara(); else { radio.marco = performance.now(); radio.tocando = true; }
+    enviaRadio();
+  });
+  setInterval(() => { if (ligado && faixas) { enviaRadio(); if (radio.tocando) guardaRadio(); } }, 10000);
+  setInterval(desenhaRadio, 1000);
+
+  // Chat -------------------------------------------------------------------------------
+  const limpaTexto = (s, max) => String(s || "").normalize("NFKC")
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "")
+    .replace(/\s+/g, " ").trim().slice(0, max);
+  const reservado = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, "").includes("tenda");
+  const chave_ = (n) => n.toLowerCase().replace(/\s+/g, "");
+  const publica = (m) => ({ id: m.id, nome: m.nome, texto: m.texto, oficial: !!m.oficial });
+
+  const chat = Chat($("mensagens"), {
+    moderar(acao, m) {
+      const orig = mensagens.find((x) => x.id === m.id);
+      mensagens = mensagens.filter((x) => x.id !== m.id);
+      enviaTodos({ t: "apagar", id: m.id });
+      chat.apaga(m.id);
+      if (acao === "silenciar") {
+        silenciados.add(chave_(m.nome));
+        if (orig && orig.de) silenciados.add(orig.de);
+        chat.aviso(`${m.nome} foi silenciado (só ele continua vendo as próprias mensagens).`);
+      }
+    },
+  });
+
+  function publicaMensagem(m) {
+    mensagens.push(m);
+    if (mensagens.length > 120) mensagens = mensagens.slice(-120);
+    chat.adiciona(publica(m));
+    enviaTodos({ t: "chat", m: publica(m) });
+  }
+
+  function msgDeQuemAssiste(conn, x, m) {
+    const nome = limpaTexto(m.nome, 24), texto = limpaTexto(m.texto, 280);
+    if (!nome || !texto) return;
+    if (reservado(nome)) return conn.send({ t: "recusado", motivo: "nome" });
+    const agora = Date.now();
+    x.envios = (x.envios || []).filter((t) => agora - t < 8000);
+    if (x.envios.length >= 3 || (x.envios.length && agora - x.envios[x.envios.length - 1] < 1500)) {
+      return conn.send({ t: "recusado", motivo: "rapido" });
+    }
+    x.envios.push(agora);
+    const msg = { id: `m${++seq}`, nome, texto, de: conn.peer };
+    // Silenciado: a mensagem volta só para quem mandou
+    if (silenciados.has(conn.peer) || silenciados.has(chave_(nome))) {
+      silenciados.add(conn.peer);
+      return conn.send({ t: "chat", m: publica(msg) });
+    }
+    publicaMensagem(msg);
+  }
+
+  envio.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const texto = limpaTexto(inTexto.value, 280);
+    if (!texto || !ligado) return;
+    publicaMensagem({ id: `m${++seq}`, nome: NOME_OFICIAL, texto, oficial: true });
+    inTexto.value = "";
+  });
+
   // Limite de qualidade por espectador (o vídeo sai daqui para cada um)
   async function limita(pc) {
     for (const s of pc.getSenders()) {
@@ -167,12 +310,17 @@
           setTimeout(() => { try { conn.close(); } catch (e) {} }, 1000);
           return;
         }
-        conexoes.set(conn.peer, { conn, call: null });
+        conexoes.set(conn.peer, { conn, call: null, pronto: false, envios: [] });
         conn.send({ t: "assinatura", s: await assina(m.n, conn.peer) });
-      } else if (m.t === "pronto") {
-        const x = conexoes.get(conn.peer);
-        if (!x || x.conn !== conn || x.call || !stream) return;
-        const call = p.call(conn.peer, stream);
+        return;
+      }
+      const x = conexoes.get(conn.peer);
+      if (!x || x.conn !== conn) return;
+      if (m.t === "pronto" && !x.call && stream) {
+        x.pronto = true;
+        conn.send({ t: "estado", mic: !!mic, radio: estadoRadio(), historico: mensagens.slice(-60).map(publica) });
+        const saida = new MediaStream([stream.getVideoTracks()[0], mic || trilhaSilenciosa()]);
+        const call = p.call(conn.peer, saida);
         x.call = call;
         conta();
         call.on("close", () => sai(conn.peer, conn));
@@ -184,6 +332,8 @@
           else if (s === "failed") sai(conn.peer, conn);
           else if (s === "disconnected") setTimeout(() => { if (pc.iceConnectionState === "disconnected") sai(conn.peer, conn); }, 8000);
         });
+      } else if (m.t === "msg" && x.pronto) {
+        msgDeQuemAssiste(conn, x, m);
       }
     });
     conn.on("close", () => sai(conn.peer, conn));
@@ -234,7 +384,11 @@
   // Iniciar / encerrar a transmissão (a câmera continua em prévia depois de encerrar) -------
   function iniciar() {
     if (!stream) return;
+    trilhaSilenciosa(); // precisa nascer dentro do toque (iPhone)
+    if (ctxAudio && ctxAudio.state === "suspended") ctxAudio.resume().catch(() => {});
     ligado = true;
+    mensagens = []; seq = 0; silenciados.clear(); chat.limpa();
+    radioComeca();
     modo("aovivo");
     segura();
     abreSala();
@@ -242,6 +396,8 @@
   }
 
   function encerrar() {
+    if (mic) fechaMic();
+    if (faixas && radio.tocando) radioPara();
     ligado = false;
     clearTimeout(tentativa);
     for (const x of conexoes.values()) { try { x.conn.send({ t: "fim" }); } catch (e) {} }
@@ -253,6 +409,7 @@
       for (const x of todas) { try { if (x.call) x.call.close(); } catch (e) {} try { x.conn.close(); } catch (e) {} }
       if (p) { try { p.destroy(); } catch (e) {} }
     }, 400);
+    mensagens = []; silenciados.clear(); chat.limpa();
     solta();
     modo(stream ? "previa" : "");
     mostra(stream ? "Prévia — ainda não está ao vivo" : "Desligado", false);
@@ -266,6 +423,7 @@
     confirma = setTimeout(() => { confirma = null; botoes(); }, 3000);
     botoes();
   });
+  bMic.addEventListener("click", () => (mic ? fechaMic() : abreMic()));
   lista.addEventListener("change", () => trocaPara(lista.value));
   if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
     navigator.mediaDevices.addEventListener("devicechange", () => atualizaLista());
@@ -283,11 +441,13 @@
     if (t && t.readyState === "ended") caiu();
     if (!ligado) return;
     segura();
+    if (ctxAudio && ctxAudio.state === "suspended") ctxAudio.resume().catch(() => {});
     if (peer && !peer.destroyed && peer.disconnected) peer.reconnect();
   });
   addEventListener("beforeunload", (e) => { if (ligado) { e.preventDefault(); e.returnValue = ""; } });
   addEventListener("pagehide", () => {
     if (!ligado) return;
+    if (faixas && radio.tocando) guardaRadio();
     for (const x of conexoes.values()) { try { x.conn.send({ t: "fim" }); } catch (e) {} }
   });
 
@@ -297,6 +457,7 @@
     modo("");
     mostra("Desligado", false);
     botoes();
+    carregaRadio().then((f) => { faixas = f; desenhaRadio(); });
     let d = null;
     const h = location.hash.match(/^#chave=([A-Za-z0-9_-]{40,48})$/);
     if (h) {

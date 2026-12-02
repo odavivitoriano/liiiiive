@@ -1,6 +1,7 @@
 name: Publicar na Locaweb
 
-# Publica a pasta site/ em pacificadores.org/tenda_____00/ (só o que mudou), igual ao lira-site:
+# Publica a pasta site/ em pacificadores.org/tenda_____00/ (só o que mudou), igual ao lira-site.
+# Antes, monta a lista da rádio (site/assets/radio/lista.json) a partir dos MP3 da pasta.
 # 1. Por HTTPS, pelo site/publicar.php (scripts/publicar.mjs). Sem senha: o GitHub emite um token
 #    assinado para esta execução (OIDC) e o publicar.php só aceita este repositório.
 # 2. Só se o HTTPS falhar e os Secrets de FTP existirem: envia por FTP. É o caminho do primeiro
@@ -36,7 +37,12 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 20
+          node-version: 22
+
+      - name: Montar a lista da rádio (MP3 de site/assets/radio/)
+        run: |
+          npm install --no-save --silent --ignore-scripts music-metadata@12.3.5
+          node scripts/radio.mjs
 
       - name: Publicar por HTTPS
         id: https

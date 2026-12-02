@@ -4,7 +4,7 @@ Transmissão ao vivo da **tenda_____00**, direto da câmera do celular, sem áud
 
 | Página | Para quem |
 |---|---|
-| <https://pacificadores.org/tenda_____00/> | quem assiste (título, vídeo, data e hora de Brasília, link do Instagram) |
+| <https://pacificadores.org/tenda_____00/> | quem assiste (título, vídeo, data e hora de Brasília, link do Instagram; durante a live, botão de áudio e chat) |
 | `https://pacificadores.org/tenda_____00/controle#chave=…` | só quem transmite. O link completo, com a chave, **não fica no repositório** |
 
 ## Como transmitir
@@ -13,8 +13,11 @@ Transmissão ao vivo da **tenda_____00**, direto da câmera do celular, sem áud
 2. Permita a câmera. Ela abre em **prévia** (selo "Prévia · só você vê"): o público ainda não vê nada.
 3. Escolha a câmera na lista. No Mac, o iPhone aparece pela **Câmera de Continuidade** (iPhone perto do Mac, mesma conta Apple, Wi-Fi e Bluetooth ligados); se ele não aparecer na hora, a lista se atualiza sozinha quando ele conectar. A última câmera escolhida fica guardada.
 4. Toque em **Iniciar transmissão**. O selo vira "Ao vivo". Dá para trocar de câmera pela lista sem derrubar quem está assistindo.
+   - **Rádio:** começa sozinha quando a live começa (de onde parou da última vez). **Pausar rádio** / **Continuar rádio** valem para todo mundo ao mesmo tempo.
+   - **Microfone:** a live começa sem áudio. **Abrir microfone** manda a sua voz; **Fechar microfone** desliga o microfone de verdade. Com o microfone aberto, o selo mostra "Ao vivo · microfone aberto". Para acompanhar a página com som em outro aparelho por perto, use fone (senão dá microfonia).
+   - **Chat:** aparece ao lado do vídeo. O que você escreve sai como **tenda_____00**, destacado. Em cada mensagem há **apagar** e **silenciar** (quem é silenciado continua vendo as próprias mensagens, mas ninguém mais vê).
 5. Mantenha a página aberta e a tela ligada (a página pede para a tela não apagar). Se a câmera cair (o iPhone desconectou, o celular bloqueou a tela), a página tenta reabrir a mesma câmera; durante a live ela nunca troca sozinha para outra.
-6. Para parar: **Encerrar** e tocar de novo para confirmar. Quem estiver assistindo vê "sem transmissão" (e volta sozinho quando a transmissão recomeçar); a câmera continua em prévia para você.
+6. Para parar: **Encerrar** e tocar de novo para confirmar. Quem estiver assistindo vê "sem transmissão" (e volta sozinho quando a transmissão recomeçar); o chat é apagado, a rádio e o microfone param, e a câmera continua em prévia para você.
 
 ## Como funciona
 
@@ -28,7 +31,9 @@ celular (controle) ──vídeo direto (WebRTC)──▶ cada pessoa que assiste
 - Os dois aparelhos se encontram pelo servidor público e gratuito do PeerJS (`0.peerjs.com`). Algumas redes (sobretudo 4G de algumas operadoras) não deixam a conexão direta passar; se alguém ficar preso em "conectando", a saída é acrescentar um servidor TURN em `config.js`.
 - **Só a transmissão oficial aparece.** A página de quem assiste só aceita vídeo de quem provar que tem a chave do link de controle (assinatura ECDSA conferida no navegador). Se alguém abrir `/controle` sem a chave, não consegue transmitir para o público.
 - **Preto e branco:** filtro aplicado no vídeo das duas páginas.
-- **Sem áudio:** a câmera é aberta sem microfone; nenhum som sai do celular.
+- **Áudio:** a câmera é aberta sem microfone. A transmissão leva uma faixa de áudio em silêncio; abrir o microfone só troca o silêncio pela voz, sem derrubar ninguém. Do lado de quem assiste, o navegador só toca som depois de um toque, por isso o botão **Áudio off/on** (ele liga rádio e voz juntas; se o microfone abrir com o áudio desligado, o botão pisca avisando).
+- **Rádio:** os MP3 ficam no próprio site. O controle conta a posição da rádio e manda para todos; cada pessoa toca o MP3 no mesmo ponto, então todo mundo ouve a mesma música ao mesmo tempo. Só toca durante a live.
+- **Chat:** as mensagens vão de quem assiste para o aparelho que transmite e de lá para os outros (pela mesma conexão do vídeo). Nada fica guardado em servidor; ao encerrar, tudo some. Limites: nome até 24 caracteres, mensagem até 280, no máximo uma mensagem a cada 1,5 s (e 3 a cada 8 s) por pessoa. Nomes com "tenda" são reservados para a transmissão.
 - **Data e hora:** do relógio de quem assiste, convertida para o horário de Brasília (`DD/MM/AAAA HH:MM:SS GMT-3`).
 
 ## Pastas
@@ -41,6 +46,8 @@ celular (controle) ──vídeo direto (WebRTC)──▶ cada pessoa que assiste
 | `site/assets/js/assistir.js` · `controle.js` · `comum.js` | lógica das páginas |
 | `site/assets/js/peerjs.min.js` | PeerJS 1.5.5 (licença MIT, incluída) |
 | `site/assets/fonts/` | Geist Mono (licença OFL, incluída) |
+| `site/assets/radio/` | MP3 da rádio (ver *Rádio* abaixo); `lista.json` é montado no GitHub |
+| `scripts/radio.mjs` | monta `lista.json` (ordem, título e duração dos MP3) antes de publicar |
 | `site/.htaccess` | HTTPS, rota `/controle`, cabeçalhos de segurança (só a página de controle pode pedir a câmera) |
 | `site/publicar.php`, `site/_lib.php`, `scripts/publicar.mjs` | publicação por HTTPS, igual ao lira-site |
 | `.github/workflows/deploy.yml` | envio automático para a Locaweb a cada alteração em `site/` |
@@ -55,6 +62,13 @@ Mesmo esquema do `lira-site`: cada envio para a branch `main` publica a pasta `s
 2. Se no lira-site existe a variável `FTP_DIR` (aba *Variables*), criar aqui `FTP_DIR` = `/tenda_____00/` (quando o usuário FTP já entra dentro de `public_html`). Sem ela, o padrão é `/public_html/tenda_____00/`.
 3. **Actions → Publicar na Locaweb → Run workflow.**
 4. Conferir que <https://pacificadores.org/tenda_____00/> abriu. A partir do próximo envio a publicação já sai por HTTPS; aí é só **apagar os Secrets `FTP_*`** deste repositório.
+
+## Rádio: colocar ou trocar as músicas
+
+1. No GitHub, abra a pasta `site/assets/radio/` → **Add file → Upload files** e solte os MP3 (royalty free ou da banda).
+2. Nomes só com letras sem acento, números, `-` e `_`, sem espaços, numerados na ordem: `01-abertura.mp3`, `02-...`. Até 30 MB cada.
+3. Confirme (**Commit changes**). O GitHub monta a lista e publica sozinho; a rádio aparece no controle na próxima live.
+4. O título no controle vem da etiqueta do MP3; sem etiqueta, do nome do arquivo. Para tirar uma faixa, apague o arquivo da pasta.
 
 ## Trocar a chave de controle
 

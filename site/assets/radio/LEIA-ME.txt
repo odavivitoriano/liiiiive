@@ -1,0 +1,9 @@
+Rádio da tenda_____00
+
+Coloque aqui os MP3 da rádio (royalty free ou da banda).
+
+- A ordem é a do nome do arquivo: 01-..., 02-..., 03-...
+- Nome do arquivo só com letras sem acento, números, "-" e "_" (sem espaços). Ex.: 01-abertura.mp3
+- O título que aparece no controle vem da etiqueta do MP3 (título); sem etiqueta, vem do nome do arquivo.
+- Cada arquivo pode ter até 30 MB.
+- Ao enviar para o GitHub, a lista (lista.json) é montada sozinha e publicada junto.
