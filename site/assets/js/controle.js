@@ -1,72 +1,138 @@
 /* tenda_____00 · página de controle (só para quem transmite).
- * Abre a câmera do celular (sem áudio), abre a sala no servidor de sinalização e envia o vídeo
- * para cada pessoa que chega, depois de provar com a chave do link que é a transmissão oficial. */
+ * 1. Prévia: a câmera abre só aqui, ninguém mais vê. Dá para escolher a câmera na lista
+ *    (no Mac aparece o iPhone pela Câmera de Continuidade). A escolha fica guardada.
+ * 2. Iniciar: abre a sala no servidor de sinalização e envia o vídeo (sem áudio) para cada
+ *    pessoa que chega, depois de provar com a chave do link de controle que é a transmissão oficial. */
 {
   const CFG = window.TENDA;
   const $ = (id) => document.getElementById(id);
-  const video = $("video"), barra = $("barra"), status = $("status"), contagem = $("contagem");
-  const bIniciar = $("iniciar"), bTrocar = $("trocar"), bCopiar = $("copiar");
-  const GUARDA = "tenda_____00-chave";
-  const PARADO = ["Câmera desligada", "Toque em iniciar para transmitir."];
+  const palco = $("palco"), video = $("video"), barra = $("barra"), status = $("status"), contagem = $("contagem");
+  const bIniciar = $("iniciar"), bCopiar = $("copiar"), lista = $("camera");
+  const GUARDA = "tenda_____00-chave", GUARDA_CAMERA = "tenda_____00-camera";
+  const DESLIGADA = ["Câmera desligada", "Toque em ligar câmera para ver a prévia."];
 
-  let chave = null, stream = null, peer = null, frente = false, ligado = false;
-  let tentativa = null, trava = null, confirma = null;
+  let chave = null, stream = null, peer = null, ligado = false, abrindo = false;
+  let tentativa = null, trava = null, confirma = null, escolhida = null;
   const conexoes = new Map(); // id de quem assiste → { conn, call }
+  try { escolhida = localStorage.getItem(GUARDA_CAMERA); } catch (e) {}
 
   const mostra = (texto, aoVivo) => { status.textContent = texto; barra.dataset.aovivo = aoVivo ? "sim" : "nao"; };
   const ativos = () => { let n = 0; for (const x of conexoes.values()) if (x.call) n++; return n; };
   const conta = () => { const n = ativos(); contagem.textContent = `${n} ${n === 1 ? "espectador" : "espectadores"}`; };
+  const modo = (m) => { palco.dataset.modo = m; }; // "", "previa" ou "aovivo" (selo sobre o vídeo)
+
+  function botoes() {
+    if (ligado) { bIniciar.textContent = confirma ? "Tocar de novo para encerrar" : "Encerrar"; bIniciar.dataset.ligado = "sim"; }
+    else { bIniciar.textContent = stream ? "Iniciar transmissão" : "Ligar câmera"; delete bIniciar.dataset.ligado; }
+    bIniciar.disabled = !chave || abrindo;
+    lista.disabled = !stream || abrindo || lista.options.length < 2;
+  }
 
   const assina = async (nonce, quem) => B64.de(await crypto.subtle.sign(ASSINATURA, chave, mensagemDaProva(nonce, quem)));
 
-  // Câmera ---------------------------------------------------------------------------
-  async function abreCamera() {
-    const s = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: {
-        facingMode: { ideal: frente ? "user" : "environment" },
-        width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 },
-      },
-    });
+  // Câmeras ---------------------------------------------------------------------------
+  async function abreCamera(id) {
+    const v = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
+    if (id) v.deviceId = { exact: id }; else v.facingMode = { ideal: "environment" };
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: v });
     const t = s.getVideoTracks()[0];
     try { t.contentHint = "motion"; } catch (e) {}
-    t.addEventListener("ended", () => { if (ligado && stream && stream.getVideoTracks()[0] === t && document.visibilityState === "visible") recupera(); });
+    t.addEventListener("ended", () => { if (stream && stream.getVideoTracks()[0] === t) caiu(); });
     return s;
   }
 
   function usa(novo) {
+    const antigo = stream;
     stream = novo;
     video.srcObject = novo;
     const toca = video.play(); if (toca && toca.catch) toca.catch(() => {});
-    video.classList.toggle("espelho", frente);
     const t = novo.getVideoTracks()[0];
     for (const x of conexoes.values()) {
       const pc = x.call && x.call.peerConnection;
       const s = pc && pc.getSenders().find((s) => !s.track || s.track.kind === "video");
       if (s) s.replaceTrack(t).catch(() => {});
     }
+    if (antigo && antigo !== novo) antigo.getTracks().forEach((x) => x.stop());
+    const id = t.getSettings && t.getSettings().deviceId;
+    if (id) { escolhida = id; try { localStorage.setItem(GUARDA_CAMERA, id); } catch (e) {} }
+    Palco.estado("aovivo");
+    modo(ligado ? "aovivo" : "previa");
   }
 
-  async function trocar() {
-    if (!stream) return;
-    bTrocar.disabled = true;
-    stream.getTracks().forEach((t) => t.stop()); // alguns celulares não abrem as duas câmeras juntas
-    frente = !frente;
-    try { usa(await abreCamera()); }
-    catch (e) {
-      frente = !frente;
-      try { usa(await abreCamera()); } catch (e2) { mostra("Câmera interrompida", false); }
+  async function atualizaLista() {
+    let cams = [];
+    try { cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput"); } catch (e) {}
+    const atual = stream && stream.getVideoTracks()[0].getSettings().deviceId;
+    lista.textContent = "";
+    cams.forEach((d, i) => {
+      const o = document.createElement("option");
+      o.value = d.deviceId;
+      o.textContent = d.label || `Câmera ${i + 1}`;
+      lista.append(o);
+    });
+    if (!cams.length) { const o = document.createElement("option"); o.textContent = "Nenhuma câmera"; lista.append(o); }
+    if (atual && cams.some((d) => d.deviceId === atual)) lista.value = atual;
+    botoes();
+  }
+
+  // Liga a prévia (tenta a câmera guardada; se ela não estiver conectada, abre a padrão)
+  async function ligaCamera() {
+    abrindo = true; botoes();
+    mostra("Abrindo a câmera…", false);
+    try {
+      let s = null;
+      if (escolhida) { try { s = await abreCamera(escolhida); } catch (e) { s = null; } }
+      usa(s || (await abreCamera(null)));
+      mostra("Prévia — ainda não está ao vivo", false);
+    } catch (e) {
+      mostra("Desligado", false);
+      Palco.estado("offline", "Sem acesso à câmera", "Libere a câmera para este site nas configurações do navegador.");
     }
-    bTrocar.disabled = false;
+    abrindo = false;
+    await atualizaLista();
   }
 
-  async function recupera() {
-    const antigo = stream;
-    try { usa(await abreCamera()); if (antigo) antigo.getTracks().forEach((t) => t.stop()); }
-    catch (e) { mostra("Câmera interrompida — toque em trocar câmera", false); }
+  // Troca pela câmera escolhida na lista (vale na prévia e durante a transmissão)
+  async function trocaPara(id) {
+    if (!id || !stream) return;
+    const atual = stream.getVideoTracks()[0].getSettings().deviceId;
+    if (id === atual) return;
+    abrindo = true; botoes();
+    stream.getTracks().forEach((t) => t.stop()); // alguns aparelhos não abrem duas câmeras juntas
+    try { usa(await abreCamera(id)); }
+    catch (e) {
+      try { usa(await abreCamera(atual)); } catch (e2) { caiu(); }
+      mostra("Não foi possível abrir essa câmera", ligado);
+      setTimeout(() => { if (stream) mostra(ligado ? "Ao vivo" : "Prévia — ainda não está ao vivo", ligado); }, 3000);
+    }
+    abrindo = false;
+    await atualizaLista();
   }
 
-  // Limite de qualidade por espectador (o vídeo sai do celular para cada um)
+  // A câmera caiu (iPhone desconectou do Mac, celular bloqueou a tela...): tenta reabrir a mesma.
+  // Durante a transmissão nunca troca sozinha por outra câmera.
+  let reabrindo = false;
+  async function caiu() {
+    if (reabrindo) return;
+    reabrindo = true;
+    for (let i = 0; i < 5 && document.visibilityState === "visible"; i++) {
+      try { usa(await abreCamera(escolhida)); reabrindo = false; mostra(ligado ? "Ao vivo" : "Prévia — ainda não está ao vivo", ligado); return atualizaLista(); }
+      catch (e) { await new Promise((ok) => setTimeout(ok, 2000)); }
+    }
+    reabrindo = false;
+    if (stream && stream.getVideoTracks()[0].readyState === "ended") {
+      mostra(ligado ? "Câmera desconectada — escolha outra na lista" : "Câmera desconectada", false);
+      if (!ligado) {
+        stream = null;
+        video.srcObject = null;
+        modo("");
+        Palco.estado("offline", "Câmera desconectada", "Toque em ligar câmera ou escolha outra.");
+      }
+    }
+    atualizaLista();
+  }
+
+  // Limite de qualidade por espectador (o vídeo sai daqui para cada um)
   async function limita(pc) {
     for (const s of pc.getSenders()) {
       if (!s.track || s.track.kind !== "video") continue;
@@ -165,56 +231,45 @@
   }
   const solta = () => { try { if (trava) trava.release(); } catch (e) {} trava = null; };
 
-  // Ligar / desligar --------------------------------------------------------------------
-  async function ligar() {
-    bIniciar.disabled = true;
-    mostra("Abrindo a câmera…", false);
-    try { usa(await abreCamera()); }
-    catch (e) {
-      bIniciar.disabled = false;
-      mostra("Desligado", false);
-      Palco.estado("offline", "Sem acesso à câmera", "Libere a câmera para este site nas configurações do navegador.");
-      return;
-    }
+  // Iniciar / encerrar a transmissão (a câmera continua em prévia depois de encerrar) -------
+  function iniciar() {
+    if (!stream) return;
     ligado = true;
-    Palco.estado("aovivo");
-    bIniciar.textContent = "Encerrar";
-    bIniciar.dataset.ligado = "sim";
-    bIniciar.disabled = false;
-    bTrocar.disabled = false;
+    modo("aovivo");
     segura();
     abreSala();
+    botoes();
   }
 
-  function desligar() {
+  function encerrar() {
     ligado = false;
     clearTimeout(tentativa);
     for (const x of conexoes.values()) { try { x.conn.send({ t: "fim" }); } catch (e) {} }
-    const p = peer, lista = [...conexoes.values()];
+    const p = peer, todas = [...conexoes.values()];
     peer = null;
     conexoes.clear();
     conta();
     setTimeout(() => {
-      for (const x of lista) { try { if (x.call) x.call.close(); } catch (e) {} try { x.conn.close(); } catch (e) {} }
+      for (const x of todas) { try { if (x.call) x.call.close(); } catch (e) {} try { x.conn.close(); } catch (e) {} }
       if (p) { try { p.destroy(); } catch (e) {} }
     }, 400);
-    if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
-    video.srcObject = null;
     solta();
-    bIniciar.textContent = "Iniciar transmissão";
-    delete bIniciar.dataset.ligado;
-    bTrocar.disabled = true;
-    mostra("Desligado", false);
-    Palco.estado("offline", ...PARADO);
+    modo(stream ? "previa" : "");
+    mostra(stream ? "Prévia — ainda não está ao vivo" : "Desligado", false);
+    botoes();
   }
 
   bIniciar.addEventListener("click", () => {
-    if (!ligado) return ligar();
-    if (confirma) { clearTimeout(confirma); confirma = null; return desligar(); }
-    bIniciar.textContent = "Tocar de novo para encerrar";
-    confirma = setTimeout(() => { confirma = null; if (ligado) bIniciar.textContent = "Encerrar"; }, 3000);
+    if (!stream && !ligado) return ligaCamera();
+    if (!ligado) return iniciar();
+    if (confirma) { clearTimeout(confirma); confirma = null; return encerrar(); }
+    confirma = setTimeout(() => { confirma = null; botoes(); }, 3000);
+    botoes();
   });
-  bTrocar.addEventListener("click", trocar);
+  lista.addEventListener("change", () => trocaPara(lista.value));
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener("devicechange", () => atualizaLista());
+  }
   bCopiar.addEventListener("click", async () => {
     const link = new URL("./", location.href).href;
     try { await navigator.clipboard.writeText(link); bCopiar.textContent = "Link copiado"; }
@@ -223,10 +278,11 @@
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible" || !ligado) return;
-    segura();
+    if (document.visibilityState !== "visible") return;
     const t = stream && stream.getVideoTracks()[0];
-    if (!t || t.readyState === "ended") recupera();
+    if (t && t.readyState === "ended") caiu();
+    if (!ligado) return;
+    segura();
     if (peer && !peer.destroyed && peer.disconnected) peer.reconnect();
   });
   addEventListener("beforeunload", (e) => { if (ligado) { e.preventDefault(); e.returnValue = ""; } });
@@ -235,12 +291,12 @@
     for (const x of conexoes.values()) { try { x.conn.send({ t: "fim" }); } catch (e) {} }
   });
 
-  // Chave do link de controle (#chave=...) -------------------------------------------------
+  // Chave do link de controle (#chave=...) e prévia automática ------------------------------
   (async () => {
-    bIniciar.disabled = true;
-    bTrocar.disabled = true;
     conta();
+    modo("");
     mostra("Desligado", false);
+    botoes();
     let d = null;
     const h = location.hash.match(/^#chave=([A-Za-z0-9_-]{40,48})$/);
     if (h) {
@@ -256,16 +312,18 @@
     }
     let ok = false;
     try {
-      chave = await crypto.subtle.importKey("jwk", { ...CFG.chavePublica, d, ext: true }, ALGORITMO, false, ["sign"]);
+      const k = await crypto.subtle.importKey("jwk", { ...CFG.chavePublica, d, ext: true }, ALGORITMO, false, ["sign"]);
       const pub = await crypto.subtle.importKey("jwk", CFG.chavePublica, ALGORITMO, false, ["verify"]);
       const teste = mensagemDaProva("teste-da-chave", "controle");
-      ok = await crypto.subtle.verify(ASSINATURA, pub, await crypto.subtle.sign(ASSINATURA, chave, teste), teste);
+      ok = await crypto.subtle.verify(ASSINATURA, pub, await crypto.subtle.sign(ASSINATURA, k, teste), teste);
+      if (ok) chave = k;
     } catch (e) { ok = false; }
     if (!ok) {
       try { localStorage.removeItem(GUARDA); } catch (e) {}
       return Palco.estado("offline", "Chave inválida", "Abra de novo o link de controle completo.");
     }
-    Palco.estado("offline", ...PARADO);
-    bIniciar.disabled = false;
+    Palco.estado("offline", ...DESLIGADA);
+    botoes();
+    ligaCamera();
   })();
 }

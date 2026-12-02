@@ -9,10 +9,12 @@ Transmissão ao vivo da **tenda_____00**, direto da câmera do celular, sem áud
 
 ## Como transmitir
 
-1. No celular, abra o **link de controle completo** (com `#chave=` no final). Depois da primeira vez, o celular guarda a chave e basta abrir `pacificadores.org/tenda_____00/controle`.
-2. Toque em **Iniciar transmissão** e permita a câmera. Começa pela câmera traseira; **Trocar câmera** alterna.
-3. Mantenha a página aberta e a tela ligada (a página pede para a tela não apagar). Se o celular bloquear a tela ou trocar de app, a câmera para; ao voltar, ela é reaberta sozinha.
-4. Para parar: **Encerrar** e tocar de novo para confirmar. Quem estiver assistindo vê "sem transmissão" e a página volta sozinha quando a transmissão recomeçar.
+1. No celular ou no Mac, abra o **link de controle completo** (com `#chave=` no final). Depois da primeira vez, o aparelho guarda a chave e basta abrir `pacificadores.org/tenda_____00/controle`.
+2. Permita a câmera. Ela abre em **prévia** (selo "Prévia · só você vê"): o público ainda não vê nada.
+3. Escolha a câmera na lista. No Mac, o iPhone aparece pela **Câmera de Continuidade** (iPhone perto do Mac, mesma conta Apple, Wi-Fi e Bluetooth ligados); se ele não aparecer na hora, a lista se atualiza sozinha quando ele conectar. A última câmera escolhida fica guardada.
+4. Toque em **Iniciar transmissão**. O selo vira "Ao vivo". Dá para trocar de câmera pela lista sem derrubar quem está assistindo.
+5. Mantenha a página aberta e a tela ligada (a página pede para a tela não apagar). Se a câmera cair (o iPhone desconectou, o celular bloqueou a tela), a página tenta reabrir a mesma câmera; durante a live ela nunca troca sozinha para outra.
+6. Para parar: **Encerrar** e tocar de novo para confirmar. Quem estiver assistindo vê "sem transmissão" (e volta sozinho quando a transmissão recomeçar); a câmera continua em prévia para você.
 
 ## Como funciona
 

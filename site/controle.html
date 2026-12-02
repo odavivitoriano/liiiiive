@@ -8,7 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <title>tenda_____00 · controle</title>
 <link rel="preload" href="/tenda_____00/assets/fonts/geist-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/tenda_____00/assets/css/tenda.css?v=1">
+<link rel="stylesheet" href="/tenda_____00/assets/css/tenda.css?v=2">
 </head>
 <body class="controle">
 <header class="topo">
@@ -20,19 +20,20 @@
   <canvas id="ruido" width="192" height="108" aria-hidden="true"></canvas>
   <video id="video" muted autoplay playsinline disablepictureinpicture disableremoteplayback aria-label="Prévia da câmera"></video>
   <p class="aviso" id="aviso" role="status" aria-live="polite">Carregando</p>
+  <span class="selo" aria-hidden="true"></span>
 </main>
 <section class="barra" id="barra" data-aovivo="nao" aria-label="Controle da transmissão">
   <span class="estado" id="status" role="status">Desligado</span>
   <span class="contagem" id="contagem">0 espectadores</span>
   <div class="botoes">
-    <button type="button" id="iniciar" disabled>Iniciar transmissão</button>
-    <button type="button" id="trocar" disabled>Trocar câmera</button>
+    <label class="escolha"><span class="sr">Câmera</span><select id="camera" disabled><option>Câmera</option></select></label>
+    <button type="button" id="iniciar" disabled>Ligar câmera</button>
     <button type="button" id="copiar">Copiar link</button>
   </div>
 </section>
 <script src="/tenda_____00/assets/js/config.js?v=1"></script>
 <script src="/tenda_____00/assets/js/peerjs.min.js?v=1.5.5"></script>
 <script src="/tenda_____00/assets/js/comum.js?v=1"></script>
-<script src="/tenda_____00/assets/js/controle.js?v=1"></script>
+<script src="/tenda_____00/assets/js/controle.js?v=2"></script>
 </body>
 </html>
