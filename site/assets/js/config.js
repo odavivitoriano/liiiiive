@@ -1,7 +1,8 @@
 /* tenda_____00 · configuração da transmissão (vale para as duas páginas).
  *
- * sala          nome fixo que o celular usa no servidor de sinalização do PeerJS;
- *               quem assiste procura por ele. Trocar aqui e nas duas páginas ao mesmo tempo.
+ * salas         nomes fixos que o controle usa no servidor de sinalização do PeerJS; quem
+ *               assiste procura nessa ordem. São três para que ninguém consiga travar a live
+ *               ocupando um nome: o controle passa para o próximo e o público acha sozinho.
  * chavePublica  metade pública da chave da transmissão. Quem assiste só aceita vídeo de quem
  *               provar que tem a metade privada (que fica só no link de controle, nunca aqui).
  * maxEspectadores  o vídeo sai do próprio celular para cada pessoa; acima disso a página
@@ -9,7 +10,11 @@
  * bitrate       teto por espectador, em bits por segundo (1 200 000 = 1,2 Mbps).
  */
 window.TENDA = {
-  sala: "tenda00-pacificadores-d7cf24c451ba",
+  salas: [
+    "tenda00-pacificadores-d7cf24c451ba",
+    "tenda00-pacificadores-d7cf24c451ba-b",
+    "tenda00-pacificadores-d7cf24c451ba-c",
+  ],
   chavePublica: {
     kty: "EC",
     crv: "P-256",

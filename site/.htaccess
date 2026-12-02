@@ -31,16 +31,20 @@ DirectoryIndex index.html
   Header always set X-Frame-Options "SAMEORIGIN"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()"
   Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Cross-Origin-Resource-Policy "same-origin"
   Header always set Strict-Transport-Security "max-age=15552000"
   # Política de conteúdo: só arquivos do próprio site; a única conexão externa é o servidor
   # de sinalização do PeerJS (o vídeo em si vai direto do celular para quem assiste, por WebRTC).
   <FilesMatch "\.html$">
-    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'; upgrade-insecure-requests"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'; require-trusted-types-for 'script'; trusted-types 'none'; upgrade-insecure-requests"
   </FilesMatch>
   # Só a página de controle pode pedir a câmera e o microfone, e ela fica fora dos buscadores
   <FilesMatch "^controle\.html$">
     Header always set Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), browsing-topics=()"
     Header always set X-Robots-Tag "noindex, nofollow"
+    # O controle nunca pode ser aberto dentro de outra página (nem do próprio pacificadores.org)
+    Header always set X-Frame-Options "DENY"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'; upgrade-insecure-requests"
     Header always set Referrer-Policy "no-referrer"
   </FilesMatch>
 </IfModule>

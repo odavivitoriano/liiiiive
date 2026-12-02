@@ -13,6 +13,7 @@
 
   let peer = null, conn = null, chamada = null, verificado = false, nonce = "";
   let espera = null, prazo = null, chavePublica = null;
+  let iSala = 0, salaBoa = 0, chatPausado = false;
   let aoVivo = false, somLigado = false, micAberto = false, faixas = null;
   const R = { tocando: false, pos: 0, recebido: 0 };
   let meuNome = "";
@@ -77,18 +78,26 @@
   envio.addEventListener("submit", (e) => {
     e.preventDefault();
     if (!meuNome) {
-      const n = inNome.value.replace(/\s+/g, " ").trim().slice(0, 24);
-      if (!n) { inNome.focus(); return; }
+      const n = limpaNome(inNome.value);
+      if (!n) { inNome.value = ""; inNome.focus(); return; }
+      if (nomeReservado(n)) { chat.aviso("Esse nome não pode ser usado. Escolha outro."); inNome.focus(); return; }
       meuNome = n; try { localStorage.setItem(GUARDA_NOME, n); } catch (e2) {}
       desenhaNome();
     }
     const texto = inTexto.value.replace(/\s+/g, " ").trim().slice(0, 280);
     if (!texto) { inTexto.focus(); return; }
-    if (!conn || !verificado || !aoVivo) return;
+    if (!conn || !verificado || !aoVivo || chatPausado) return;
     conn.send({ t: "msg", nome: meuNome, texto });
     inTexto.value = "";
   });
   desenhaNome();
+
+  function pausaChat(sim) {
+    chatPausado = !!sim;
+    inTexto.disabled = chatPausado;
+    envio.querySelector('button[type="submit"]').disabled = chatPausado;
+    inTexto.placeholder = chatPausado ? "Chat pausado" : "Mensagem";
+  }
 
   // Ao vivo / sem sinal ------------------------------------------------------------------
   function ficaAoVivo(sim) {
@@ -96,7 +105,7 @@
     conteudo.dataset.aovivo = sim ? "sim" : "nao";
     painelChat.hidden = !sim;
     som.hidden = !sim;
-    if (!sim) { chat.limpa(); micAberto = false; R.tocando = false; radio.pause(); }
+    if (!sim) { chat.limpa(); micAberto = false; R.tocando = false; radio.pause(); pausaChat(false); }
     desenhaSom();
     sincronizaRadio();
   }
@@ -111,11 +120,15 @@
   };
 
   const semSinal = (ms = 4000) => {
+    const estavaAoVivo = aoVivo;
     limpa();
     video.srcObject = null;
     ficaAoVivo(false);
     Palco.estado("offline", ...SEM_SINAL);
-    agenda(ms);
+    if (estavaAoVivo) { iSala = salaBoa; return agenda(ms); }
+    // Esta sala não tinha a transmissão: tenta a próxima; depois de todas, espera um pouco
+    iSala = (iSala + 1) % CFG.salas.length;
+    agenda(iSala === salaBoa ? Math.max(ms, 4000) : 300);
   };
 
   const vigia = (pc) => {
@@ -152,19 +165,20 @@
       else semSinal(15000);
       return;
     }
+    if (!verificado) return; // nada vale antes de a transmissão provar quem é
     if (m.t === "lotado") {
       limpa();
       Palco.estado("offline", "Transmissão lotada", "Tentando de novo em instantes.");
       agenda(15000);
       return;
     }
-    if (!verificado) return;
     switch (m.t) {
       case "fim": semSinal(5000); break;
       case "estado":
         chat.limpa();
         if (Array.isArray(m.historico)) m.historico.slice(-60).forEach((x) => chat.adiciona(x));
         micAberto = !!m.mic;
+        pausaChat(m.chatPausado);
         estadoRadio(m.radio);
         desenhaSom();
         break;
@@ -172,12 +186,14 @@
       case "apagar": if (typeof m.id === "string") chat.apaga(m.id); break;
       case "radio": estadoRadio(m); break;
       case "mic": micAberto = !!m.aberto; desenhaSom(); break;
+      case "chat-pausado": pausaChat(m.sim); chat.aviso(m.sim ? "O chat foi pausado." : "O chat voltou."); break;
       case "recusado":
         if (m.motivo === "nome") {
           meuNome = ""; try { localStorage.removeItem(GUARDA_NOME); } catch (e) {}
           desenhaNome();
           chat.aviso("Esse nome não pode ser usado. Escolha outro.");
         } else if (m.motivo === "rapido") chat.aviso("Calma: espere uns segundos para mandar de novo.");
+        else if (m.motivo === "pausado") pausaChat(true);
         break;
     }
   }
@@ -186,14 +202,15 @@
     if (!peer || peer.destroyed) return comeca();
     if (peer.disconnected) { peer.reconnect(); return agenda(4000); }
     limpa();
-    const c = peer.connect(CFG.sala, { reliable: true, serialization: "json" });
+    const c = peer.connect(CFG.salas[iSala], { reliable: true, serialization: "json" });
     conn = c;
-    prazo = setTimeout(() => { if (conn === c && !verificado) semSinal(); }, 15000);
+    prazo = setTimeout(() => { if (conn === c && !verificado) semSinal(); }, 12000);
     c.on("open", () => {
       nonce = B64.de(crypto.getRandomValues(new Uint8Array(24)));
       c.send({ t: "oi", n: nonce });
     });
-    c.on("data", (m) => recebe(c, m));
+    let fila = Promise.resolve();
+    c.on("data", (m) => { fila = fila.then(() => recebe(c, m)).catch(() => {}); });
     c.on("close", () => { if (conn === c) semSinal(); });
     c.on("error", () => { if (conn === c) semSinal(); });
   }
@@ -203,7 +220,8 @@
     peer = new Peer(CFG.peer);
     peer.on("open", () => tenta());
     peer.on("call", (c) => {
-      if (c.peer !== CFG.sala || !verificado || !conn || conn.peer !== c.peer) { try { c.close(); } catch (e) {} return; }
+      if (!CFG.salas.includes(c.peer) || !verificado || !conn || conn.peer !== c.peer) { try { c.close(); } catch (e) {} return; }
+      salaBoa = iSala;
       clearTimeout(prazo);
       if (chamada) { try { chamada.close(); } catch (e) {} }
       chamada = c;

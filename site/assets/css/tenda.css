@@ -116,6 +116,19 @@ a { color: inherit; }
   font: inherit; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; text-decoration: underline; text-underline-offset: 2px;
 }
 .mensagens .acoes button:hover { color: var(--tinta); }
+.topo-chat {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--linha);
+  font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--cinza);
+}
+.topo-chat button {
+  min-height: 36px; padding: 0 14px; border: 1px solid var(--linha); border-radius: 999px;
+  background: transparent; color: var(--tinta); font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+}
+.topo-chat button[data-pausado] { border-color: var(--vivo); color: var(--vivo); }
+.envio input:disabled, .envio button:disabled { opacity: 0.45; cursor: default; }
+.discreto { min-height: 32px !important; border: 0 !important; color: #6f6f6f !important; font-size: 11px; text-decoration: underline; text-underline-offset: 2px; }
+.discreto[hidden] { display: none; }
 .envio { display: grid; gap: 8px; padding: 10px; border-top: 1px solid var(--linha); }
 .quem { font-size: 12px; color: var(--cinza); }
 .quem b { color: var(--tinta); font-weight: 500; }

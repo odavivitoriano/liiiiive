@@ -131,6 +131,12 @@
     };
   };
 
+  // Nomes no chat: só letras latinas (com acento), números, espaço e . _ - '
+  // (evita nomes que imitam o oficial com letras de outros alfabetos ou símbolos)
+  window.limpaNome = (s) => String(s || "").normalize("NFKC")
+    .replace(/[^\p{Script=Latin}\p{M}\p{N} ._'-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 24);
+  window.nomeReservado = (n) => n.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "").includes("tenda");
+
   // Rádio: lista de faixas (gerada no GitHub a partir dos MP3 da pasta assets/radio/)
   window.RADIO_BASE = "/tenda_____00/assets/radio/";
   window.carregaRadio = async () => {
@@ -140,7 +146,11 @@
       const j = await r.json();
       const f = (Array.isArray(j.faixas) ? j.faixas : []).filter((x) =>
         x && typeof x.arquivo === "string" && /^[A-Za-z0-9_.-]+\.mp3$/.test(x.arquivo) && Number(x.duracao) > 1);
-      return f.length ? f.map((x) => ({ arquivo: x.arquivo, titulo: String(x.titulo || x.arquivo).slice(0, 80), duracao: Number(x.duracao) })) : null;
+      return f.length ? f.map((x) => ({
+        arquivo: x.arquivo + (typeof x.v === "string" && /^[a-f0-9]{8,40}$/.test(x.v) ? `?v=${x.v}` : ""),
+        titulo: String(x.titulo || x.arquivo).slice(0, 80),
+        duracao: Number(x.duracao),
+      })) : null;
     } catch (e) { return null; }
   };
   // Posição da rádio (ms desde o começo da lista, que se repete) → faixa e segundo dentro dela

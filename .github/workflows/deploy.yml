@@ -39,10 +39,10 @@ jobs:
         with:
           node-version: 22
 
+      # Sem "npm install" neste trabalho: ele tem o token de publicação, então só roda
+      # código deste repositório (scripts/radio.mjs e scripts/publicar.mjs não têm dependências).
       - name: Montar a lista da rádio (MP3 de site/assets/radio/)
-        run: |
-          npm install --no-save --silent --ignore-scripts music-metadata@12.3.5
-          node scripts/radio.mjs
+        run: node scripts/radio.mjs
 
       - name: Publicar por HTTPS
         id: https

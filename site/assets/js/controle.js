@@ -11,7 +11,8 @@
   const palco = $("palco"), video = $("video"), barra = $("barra"), status = $("status"), contagem = $("contagem");
   const bIniciar = $("iniciar"), bCopiar = $("copiar"), lista = $("camera"), bMic = $("mic");
   const linhaRadio = $("linha-radio"), faixaAtual = $("faixa"), bRadio = $("bradio");
-  const conteudo = $("conteudo"), painelChat = $("chat"), envio = $("envio"), inTexto = $("texto");
+  const conteudo = $("conteudo"), painelChat = $("chat"), envio = $("envio"), inTexto = $("texto"), bChat = $("bchat");
+  const bEsquecer = $("esquecer");
   const GUARDA = "tenda_____00-chave", GUARDA_CAMERA = "tenda_____00-camera", GUARDA_RADIO = "tenda_____00-radio";
   const DESLIGADA = ["Câmera desligada", "Toque em ligar câmera para ver a prévia."];
   const NOME_OFICIAL = "tenda_____00";
@@ -19,8 +20,9 @@
   let chave = null, stream = null, peer = null, ligado = false, abrindo = false;
   let tentativa = null, trava = null, confirma = null, escolhida = null;
   let mic = null, ctxAudio = null, silencio = null, faixas = null;
-  const conexoes = new Map(); // id de quem assiste → { conn, call, pronto, envios }
-  let mensagens = [], seq = 0;
+  const conexoes = new Map(); // id de quem assiste → { conn, call, oi, pronto, lotado, envios, pacotes }
+  const MAX_CONEXOES = CFG.maxEspectadores + 5; // inclui quem ainda está se conectando
+  let mensagens = [], seq = 0, chatPausado = false, publica_ = null;
   const silenciados = new Set();
   const radio = { tocando: false, base: 0, marco: 0 };
   try { escolhida = localStorage.getItem(GUARDA_CAMERA); } catch (e) {}
@@ -37,6 +39,9 @@
     bIniciar.disabled = !chave || abrindo;
     lista.disabled = !stream || abrindo || lista.options.length < 2;
     bMic.disabled = !ligado;
+    bChat.textContent = chatPausado ? "Abrir chat" : "Pausar chat";
+    if (chatPausado) bChat.dataset.pausado = "sim"; else delete bChat.dataset.pausado;
+    bEsquecer.hidden = !chave || ligado;
     bMic.textContent = mic ? "Fechar microfone" : "Abrir microfone";
     if (mic) bMic.dataset.aberto = "sim"; else delete bMic.dataset.aberto;
     palco.dataset.mic = mic ? "sim" : "nao";
@@ -223,7 +228,6 @@
   const limpaTexto = (s, max) => String(s || "").normalize("NFKC")
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "")
     .replace(/\s+/g, " ").trim().slice(0, max);
-  const reservado = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, "").includes("tenda");
   const chave_ = (n) => n.toLowerCase().replace(/\s+/g, "");
   const publica = (m) => ({ id: m.id, nome: m.nome, texto: m.texto, oficial: !!m.oficial });
 
@@ -249,9 +253,10 @@
   }
 
   function msgDeQuemAssiste(conn, x, m) {
-    const nome = limpaTexto(m.nome, 24), texto = limpaTexto(m.texto, 280);
-    if (!nome || !texto) return;
-    if (reservado(nome)) return conn.send({ t: "recusado", motivo: "nome" });
+    const nome = limpaNome(m.nome), texto = limpaTexto(m.texto, 280);
+    if (!nome || nomeReservado(nome)) return conn.send({ t: "recusado", motivo: "nome" });
+    if (!texto) return;
+    if (chatPausado) return conn.send({ t: "recusado", motivo: "pausado" });
     const agora = Date.now();
     x.envios = (x.envios || []).filter((t) => agora - t < 8000);
     if (x.envios.length >= 3 || (x.envios.length && agora - x.envios[x.envios.length - 1] < 1500)) {
@@ -266,6 +271,14 @@
     }
     publicaMensagem(msg);
   }
+
+  bChat.addEventListener("click", () => {
+    if (!ligado) return;
+    chatPausado = !chatPausado;
+    enviaTodos({ t: "chat-pausado", sim: chatPausado });
+    chat.aviso(chatPausado ? "Chat pausado: ninguém do público consegue mandar mensagem." : "Chat aberto de novo.");
+    botoes();
+  });
 
   envio.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -300,25 +313,37 @@
   }
 
   function recebe(conn, p) {
+    const fecha = () => { try { conn.close(); } catch (e) {} };
+    // Só conversa no formato combinado, e com um número limitado de conexões ao mesmo tempo
+    if (conn.serialization !== "json" || !ligado) { conn.on("open", fecha); setTimeout(fecha, 1500); return; }
+    const antes = conexoes.get(conn.peer);
+    if (antes) sai(conn.peer, antes.conn);
+    if (conexoes.size >= MAX_CONEXOES) { conn.on("open", fecha); setTimeout(fecha, 1500); return; }
+    const x = { conn, call: null, oi: false, pronto: false, lotado: false, envios: [], pacotes: [] };
+    conexoes.set(conn.peer, x);
+    // Quem não termina de entrar em 20 s sai (não fica ocupando lugar)
+    setTimeout(() => { if (conexoes.get(conn.peer) === x && !x.pronto) sai(conn.peer, conn); }, 20000);
+
     conn.on("data", async (m) => {
-      if (!ligado || peer !== p || !m || typeof m !== "object") return;
-      if (m.t === "oi" && typeof m.n === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(m.n)) {
-        const antes = conexoes.get(conn.peer);
-        if (antes && antes.conn !== conn) sai(conn.peer, antes.conn);
-        if (ativos() >= CFG.maxEspectadores) {
-          conn.send({ t: "lotado" });
-          setTimeout(() => { try { conn.close(); } catch (e) {} }, 1000);
-          return;
-        }
-        conexoes.set(conn.peer, { conn, call: null, pronto: false, envios: [] });
+      if (!ligado || peer !== p || conexoes.get(conn.peer) !== x) return;
+      const agora = Date.now();
+      x.pacotes = x.pacotes.filter((t) => agora - t < 10000);
+      x.pacotes.push(agora);
+      if (x.pacotes.length > 30) return sai(conn.peer, conn); // enxurrada de pacotes: derruba
+      if (!m || typeof m !== "object") return;
+      if (m.t === "oi" && !x.oi && typeof m.n === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(m.n)) {
+        x.oi = true;
         conn.send({ t: "assinatura", s: await assina(m.n, conn.peer) });
+        if (ativos() >= CFG.maxEspectadores) {
+          x.lotado = true;
+          conn.send({ t: "lotado" });
+          setTimeout(() => sai(conn.peer, conn), 1000);
+        }
         return;
       }
-      const x = conexoes.get(conn.peer);
-      if (!x || x.conn !== conn) return;
-      if (m.t === "pronto" && !x.call && stream) {
+      if (m.t === "pronto" && x.oi && !x.lotado && !x.call && stream) {
         x.pronto = true;
-        conn.send({ t: "estado", mic: !!mic, radio: estadoRadio(), historico: mensagens.slice(-60).map(publica) });
+        conn.send({ t: "estado", mic: !!mic, chatPausado, radio: estadoRadio(), historico: mensagens.slice(-60).map(publica) });
         const saida = new MediaStream([stream.getVideoTracks()[0], mic || trilhaSilenciosa()]);
         const call = p.call(conn.peer, saida);
         x.call = call;
@@ -332,7 +357,7 @@
           else if (s === "failed") sai(conn.peer, conn);
           else if (s === "disconnected") setTimeout(() => { if (pc.iceConnectionState === "disconnected") sai(conn.peer, conn); }, 8000);
         });
-      } else if (m.t === "msg" && x.pronto) {
+      } else if (m.t === "msg" && x.pronto && x.call) {
         msgDeQuemAssiste(conn, x, m);
       }
     });
@@ -340,20 +365,57 @@
     conn.on("error", () => sai(conn.peer, conn));
   }
 
-  function abreSala() {
+  // Confere quem está numa sala: true se for outra página de controle (prova que tem a chave)
+  function provaSala(id) {
+    return new Promise((ok) => {
+      let fim = false;
+      const p = new Peer(CFG.peer);
+      const acaba = (v) => { if (fim) return; fim = true; clearTimeout(t); try { p.destroy(); } catch (e) {} ok(v); };
+      const t = setTimeout(() => acaba(false), 10000);
+      p.on("error", () => acaba(false));
+      p.on("open", () => {
+        const n = B64.de(crypto.getRandomValues(new Uint8Array(24)));
+        const c = p.connect(id, { reliable: true, serialization: "json" });
+        c.on("open", () => c.send({ t: "oi", n }));
+        c.on("data", async (m) => {
+          if (!m || m.t !== "assinatura" || typeof m.s !== "string" || m.s.length > 200) return;
+          let v = false;
+          try { v = await crypto.subtle.verify(ASSINATURA, publica_, B64.para(m.s), mensagemDaProva(n, p.id)); } catch (e) {}
+          acaba(v);
+        });
+        c.on("close", () => acaba(false));
+      });
+    });
+  }
+
+  function abreSala(i = 0) {
     clearTimeout(tentativa);
     if (peer) { try { peer.destroy(); } catch (e) {} }
     mostra("Conectando…", false);
-    const p = new Peer(CFG.sala, CFG.peer);
+    const p = new Peer(CFG.salas[i], CFG.peer);
     peer = p;
     p.on("open", () => { if (peer === p) mostra("Ao vivo", true); });
-    p.on("connection", (conn) => recebe(conn, p));
+    p.on("connection", (conn) => { if (peer === p) recebe(conn, p); else { try { conn.close(); } catch (e) {} } });
     p.on("error", (e) => {
       if (peer !== p) return;
       if (e.type === "unavailable-id") {
-        mostra("Sala ocupada por outro aparelho — tentando de novo…", false);
         p.destroy();
-        tentativa = setTimeout(() => { if (ligado) abreSala(); }, 5000);
+        peer = null;
+        mostra("Conferindo a sala…", false);
+        provaSala(CFG.salas[i]).then((outraPagina) => {
+          if (!ligado || peer) return;
+          if (outraPagina) {
+            mostra("Já tem uma transmissão aberta em outra página de controle — tentando de novo…", false);
+            tentativa = setTimeout(() => { if (ligado && !peer) abreSala(i); }, 8000);
+            return;
+          }
+          // Sala ocupada por alguém sem a chave (ou que caiu há pouco): passa para a próxima
+          const prox = (i + 1) % CFG.salas.length;
+          if (prox === 0) {
+            mostra("Salas ocupadas — tentando de novo…", false);
+            tentativa = setTimeout(() => { if (ligado && !peer) abreSala(0); }, 8000);
+          } else abreSala(prox);
+        });
       } else if (["network", "server-error", "socket-error", "socket-closed"].includes(e.type)) {
         mostra("Sem conexão — tentando de novo…", false);
         clearTimeout(tentativa);
@@ -387,7 +449,7 @@
     trilhaSilenciosa(); // precisa nascer dentro do toque (iPhone)
     if (ctxAudio && ctxAudio.state === "suspended") ctxAudio.resume().catch(() => {});
     ligado = true;
-    mensagens = []; seq = 0; silenciados.clear(); chat.limpa();
+    mensagens = []; seq = 0; silenciados.clear(); chat.limpa(); chatPausado = false;
     radioComeca();
     modo("aovivo");
     segura();
@@ -409,7 +471,7 @@
       for (const x of todas) { try { if (x.call) x.call.close(); } catch (e) {} try { x.conn.close(); } catch (e) {} }
       if (p) { try { p.destroy(); } catch (e) {} }
     }, 400);
-    mensagens = []; silenciados.clear(); chat.limpa();
+    mensagens = []; silenciados.clear(); chat.limpa(); chatPausado = false;
     solta();
     modo(stream ? "previa" : "");
     mostra(stream ? "Prévia — ainda não está ao vivo" : "Desligado", false);
@@ -451,38 +513,80 @@
     for (const x of conexoes.values()) { try { x.conn.send({ t: "fim" }); } catch (e) {} }
   });
 
-  // Chave do link de controle (#chave=...) e prévia automática ------------------------------
+  // Chave do link de controle --------------------------------------------------------------
+  // A chave chega uma vez pelo link (#chave=...) e fica guardada no aparelho como chave do
+  // navegador que não pode ser copiada (IndexedDB, "não extraível"): nenhum script consegue
+  // ler o texto dela, nem outras páginas do pacificadores.org. Nunca fica em texto no aparelho.
+  const Cofre = {
+    db: null,
+    abre() {
+      if (this.db) return Promise.resolve(this.db);
+      return new Promise((ok, erro) => {
+        const r = indexedDB.open("tenda_____00", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("chaves");
+        r.onsuccess = () => { this.db = r.result; ok(r.result); };
+        r.onerror = () => erro(r.error);
+        r.onblocked = () => erro(new Error("bloqueado"));
+      });
+    },
+    async faz(modo, f) {
+      const db = await this.abre();
+      return new Promise((ok, erro) => {
+        const tx = db.transaction("chaves", modo);
+        const pedido = f(tx.objectStore("chaves"));
+        tx.oncomplete = () => ok(pedido ? pedido.result : undefined);
+        tx.onerror = () => erro(tx.error);
+        tx.onabort = () => erro(tx.error);
+      });
+    },
+    le(k) { return this.faz("readonly", (s) => s.get(k)); },
+    grava(k, v) { return this.faz("readwrite", (s) => s.put(v, k)); },
+    apaga(k) { return this.faz("readwrite", (s) => s.delete(k)); },
+  };
+  const importaChave = (d) => crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: CFG.chavePublica.x, y: CFG.chavePublica.y, d }, ALGORITMO, false, ["sign"]);
+
+  bEsquecer.addEventListener("click", async () => {
+    if (ligado) return;
+    try { await Cofre.apaga("controle"); } catch (e) {}
+    try { localStorage.removeItem(GUARDA); } catch (e) {}
+    location.reload();
+  });
+
   (async () => {
     conta();
     modo("");
     mostra("Desligado", false);
     botoes();
     carregaRadio().then((f) => { faixas = f; desenhaRadio(); });
-    let d = null;
     const h = location.hash.match(/^#chave=([A-Za-z0-9_-]{40,48})$/);
-    if (h) {
-      d = h[1];
-      try { localStorage.setItem(GUARDA, d); } catch (e) {}
-      history.replaceState(null, "", location.pathname + location.search);
-    } else {
-      try { d = localStorage.getItem(GUARDA); } catch (e) {}
-    }
-    if (!d) return Palco.estado("offline", "Link sem chave", "Use o link de controle completo, com a chave no final.");
-    if (!window.isSecureContext || !navigator.mediaDevices || !crypto.subtle || !window.Peer) {
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+    if (!window.isSecureContext || !navigator.mediaDevices || !crypto.subtle || !window.Peer || !window.indexedDB) {
       return Palco.estado("offline", "Navegador sem suporte", "Abra este link no Safari ou no Chrome atualizado.");
     }
+    let k = null, deTexto = null;
+    try { publica_ = await crypto.subtle.importKey("jwk", CFG.chavePublica, ALGORITMO, false, ["verify"]); } catch (e) {}
+    try {
+      if (h) k = await importaChave(h[1]);
+      else {
+        k = await Cofre.le("controle").catch(() => null);
+        // versão anterior guardava em texto: converte uma vez e apaga o texto
+        if (!k) { try { deTexto = localStorage.getItem(GUARDA); } catch (e) {} if (deTexto) k = await importaChave(deTexto); }
+      }
+    } catch (e) { k = null; }
+    try { localStorage.removeItem(GUARDA); } catch (e) {}
+    if (!k && h) return Palco.estado("offline", "Chave inválida", "Abra de novo o link de controle completo.");
+    if (!k) return Palco.estado("offline", "Link sem chave", "Use o link de controle completo, com a chave no final.");
     let ok = false;
     try {
-      const k = await crypto.subtle.importKey("jwk", { ...CFG.chavePublica, d, ext: true }, ALGORITMO, false, ["sign"]);
-      const pub = await crypto.subtle.importKey("jwk", CFG.chavePublica, ALGORITMO, false, ["verify"]);
       const teste = mensagemDaProva("teste-da-chave", "controle");
-      ok = await crypto.subtle.verify(ASSINATURA, pub, await crypto.subtle.sign(ASSINATURA, k, teste), teste);
-      if (ok) chave = k;
+      ok = await crypto.subtle.verify(ASSINATURA, publica_, await crypto.subtle.sign(ASSINATURA, k, teste), teste);
     } catch (e) { ok = false; }
     if (!ok) {
-      try { localStorage.removeItem(GUARDA); } catch (e) {}
+      try { await Cofre.apaga("controle"); } catch (e) {}
       return Palco.estado("offline", "Chave inválida", "Abra de novo o link de controle completo.");
     }
+    chave = k;
+    try { await Cofre.grava("controle", k); } catch (e) {}
     Palco.estado("offline", ...DESLIGADA);
     botoes();
     ligaCamera();

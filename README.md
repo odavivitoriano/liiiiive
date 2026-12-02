@@ -33,7 +33,7 @@ celular (controle) ──vídeo direto (WebRTC)──▶ cada pessoa que assiste
 - **Preto e branco:** filtro aplicado no vídeo das duas páginas.
 - **Áudio:** a câmera é aberta sem microfone. A transmissão leva uma faixa de áudio em silêncio; abrir o microfone só troca o silêncio pela voz, sem derrubar ninguém. Do lado de quem assiste, o navegador só toca som depois de um toque, por isso o botão **Áudio off/on** (ele liga rádio e voz juntas; se o microfone abrir com o áudio desligado, o botão pisca avisando).
 - **Rádio:** os MP3 ficam no próprio site. O controle conta a posição da rádio e manda para todos; cada pessoa toca o MP3 no mesmo ponto, então todo mundo ouve a mesma música ao mesmo tempo. Só toca durante a live.
-- **Chat:** as mensagens vão de quem assiste para o aparelho que transmite e de lá para os outros (pela mesma conexão do vídeo). Nada fica guardado em servidor; ao encerrar, tudo some. Limites: nome até 24 caracteres, mensagem até 280, no máximo uma mensagem a cada 1,5 s (e 3 a cada 8 s) por pessoa. Nomes com "tenda" são reservados para a transmissão.
+- **Chat:** as mensagens vão de quem assiste para o aparelho que transmite e de lá para os outros (pela mesma conexão do vídeo). Nada fica guardado em servidor; ao encerrar, tudo some. Limites: nome até 24 caracteres, mensagem até 280, no máximo uma mensagem a cada 1,5 s (e 3 a cada 8 s) por pessoa. Nomes com "tenda" são reservados para a transmissão. **Pausar chat** trava o envio para todo mundo.
 - **Data e hora:** do relógio de quem assiste, convertida para o horário de Brasília (`DD/MM/AAAA HH:MM:SS GMT-3`).
 
 ## Pastas
@@ -46,6 +46,7 @@ celular (controle) ──vídeo direto (WebRTC)──▶ cada pessoa que assiste
 | `site/assets/js/assistir.js` · `controle.js` · `comum.js` | lógica das páginas |
 | `site/assets/js/peerjs.min.js` | PeerJS 1.5.5 (licença MIT, incluída) |
 | `site/assets/fonts/` | Geist Mono (licença OFL, incluída) |
+| `scripts/auditoria.sh`, `.github/workflows/auditoria.yml` | auditoria de segurança do site no ar (só leitura) |
 | `site/assets/radio/` | MP3 da rádio (ver *Rádio* abaixo); `lista.json` é montado no GitHub |
 | `scripts/radio.mjs` | monta `lista.json` (ordem, título e duração dos MP3) antes de publicar |
 | `site/.htaccess` | HTTPS, rota `/controle`, cabeçalhos de segurança (só a página de controle pode pedir a câmera) |
@@ -69,6 +70,36 @@ Mesmo esquema do `lira-site`: cada envio para a branch `main` publica a pasta `s
 2. Nomes só com letras sem acento, números, `-` e `_`, sem espaços, numerados na ordem: `01-abertura.mp3`, `02-...`. Até 30 MB cada.
 3. Confirme (**Commit changes**). O GitHub monta a lista e publica sozinho; a rádio aparece no controle na próxima live.
 4. O título no controle vem da etiqueta do MP3; sem etiqueta, do nome do arquivo. Para tirar uma faixa, apague o arquivo da pasta.
+
+## Segurança
+
+Auditoria feita em 02/12/2026. Para repetir os testes no site no ar (só leitura): **Actions → Auditoria de segurança → Run workflow** (`scripts/auditoria.sh`).
+
+**Servidor (Locaweb)**
+- Só HTTPS (TLS 1.2 e 1.3); HTTP redireciona. Arquivos que começam com `.` ou `_`, a pasta `cache/` e as pastas sem `index.html` não abrem (403), e não há listagem de pastas.
+- Cabeçalhos em tudo: política de conteúdo (só arquivos do próprio site + o servidor de sinalização), Trusted Types (bloqueia injeção de HTML por script), `nosniff`, HSTS, `Cross-Origin-Opener-Policy` e `Cross-Origin-Resource-Policy`.
+- A página de controle não pode ser aberta dentro de outra página (nem do próprio pacificadores.org), fica fora dos buscadores e é a única que pode pedir câmera e microfone.
+- `publicar.php` só aceita o GitHub Actions deste repositório (token OIDC assinado pelo GitHub, branch `main`, `deploy.yml`) e não mostra erros do PHP.
+
+**Publicação (GitHub)**
+- O trabalho que publica não instala nenhum pacote de fora: só roda `scripts/radio.mjs` e `scripts/publicar.mjs`, que não têm dependências. Ações de terceiros fixadas pelo commit.
+- Quem pode enviar para este repositório pode publicar no site: manter a verificação em duas etapas ligada na conta do GitHub e não adicionar colaboradores sem necessidade.
+- Depois que o HTTPS funcionou, apagar os Secrets `FTP_*` deste repositório e trocar a senha do FTP na Locaweb (o FTP da hospedagem não tem criptografia).
+
+**Transmissão**
+- Só a transmissão oficial aparece: quem assiste confere uma assinatura feita com a chave do link de controle (ECDSA P-256, com um número sorteado a cada conexão; não dá para reaproveitar).
+- A chave fica no aparelho como chave do navegador **não extraível** (IndexedDB): nenhum script consegue ler o texto dela, nem outras páginas do pacificadores.org. O link com a chave some da barra de endereço assim que a página abre. **Esquecer a chave neste aparelho** apaga.
+- Três salas: se alguém ocupar o nome da sala, o controle confere (sem a chave, é intruso) e passa para a próxima; o público acha sozinho. Uma segunda página de controle com a chave não abre live paralela.
+- O aparelho que transmite aceita no máximo `maxEspectadores + 5` conexões ao mesmo tempo, derruba quem não termina de entrar em 20 s e quem manda pacotes demais.
+
+**Chat**
+- Mensagens sempre exibidas como texto (nunca como HTML). Nomes só com letras latinas, números, espaço e `. _ - '` (nada de letras de outros alfabetos ou símbolos que imitem o oficial); nomes com "tenda" são reservados; só o controle marca mensagem oficial (●).
+- Limite de envio por pessoa, **apagar**, **silenciar** e **pausar chat** no controle. Nada fica guardado; ao encerrar, tudo some.
+
+**O que não dá para fechar só com código (riscos conhecidos)**
+- **Endereço IP:** como o vídeo vai direto do aparelho para cada pessoa, os dois lados ficam sabendo o IP público um do outro (dá para ter uma ideia da cidade/operadora). Para esconder, é preciso um servidor TURN só de repasse (pago ou com cota gratuita) e ligar `iceTransportPolicy: "relay"`.
+- **Mesmo endereço que o WordPress:** o pacificadores.org principal é WordPress. Uma falha num plugin de lá rodaria no mesmo "endereço" destas páginas; a chave não pode ser copiada, mas poderia ser usada enquanto essa página estivesse aberta no mesmo navegador. O isolamento completo seria publicar em um subdomínio próprio (ex.: `tenda.pacificadores.org`). Até lá: abra o controle num navegador em que você não fica logado no painel do WordPress.
+- **Servidor de sinalização público (PeerJS):** só apresenta os aparelhos (o vídeo e o chat não passam por ele), mas é um serviço de terceiros: se cair, ninguém novo consegue entrar.
 
 ## Trocar a chave de controle
 

@@ -8,7 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <title>tenda_____00 · controle</title>
 <link rel="preload" href="/tenda_____00/assets/fonts/geist-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/tenda_____00/assets/css/tenda.css?v=3">
+<link rel="stylesheet" href="/tenda_____00/assets/css/tenda.css?v=4">
 </head>
 <body class="controle">
 <header class="topo">
@@ -39,10 +39,12 @@
         <span class="faixa" id="faixa">Rádio</span>
         <button type="button" id="bradio">Pausar rádio</button>
       </div>
+      <button type="button" class="discreto" id="esquecer" hidden>Esquecer a chave neste aparelho</button>
     </section>
   </div>
   <aside class="chat" id="chat" aria-label="Chat da transmissão" hidden>
     <div class="caixa">
+      <div class="topo-chat"><span>Chat</span><button type="button" id="bchat">Pausar chat</button></div>
       <ol class="mensagens" id="mensagens" aria-live="polite"></ol>
       <form class="envio" id="envio" autocomplete="off">
         <div class="linha-envio">
@@ -53,9 +55,9 @@
     </div>
   </aside>
 </div>
-<script src="/tenda_____00/assets/js/config.js?v=1"></script>
+<script src="/tenda_____00/assets/js/config.js?v=4"></script>
 <script src="/tenda_____00/assets/js/peerjs.min.js?v=1.5.5"></script>
-<script src="/tenda_____00/assets/js/comum.js?v=3"></script>
-<script src="/tenda_____00/assets/js/controle.js?v=3"></script>
+<script src="/tenda_____00/assets/js/comum.js?v=4"></script>
+<script src="/tenda_____00/assets/js/controle.js?v=4"></script>
 </body>
 </html>
