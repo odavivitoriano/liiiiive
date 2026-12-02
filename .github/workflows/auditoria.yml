@@ -1,0 +1,22 @@
+name: Auditoria de segurança
+# Testes só de leitura no site no ar (cabeçalhos, arquivos que não devem ser públicos,
+# listagem de pastas, publicar.php). Rode em Actions > Auditoria de segurança > Run workflow.
+on:
+  push:
+    branches: [main, auditoria]
+    paths: [".github/workflows/auditoria.yml", "scripts/auditoria.sh"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auditar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Esperar a publicação terminar
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: sleep 100
+      - name: Site no ar
+        run: bash scripts/auditoria.sh
