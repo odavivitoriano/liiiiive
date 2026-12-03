@@ -49,6 +49,18 @@
   const palco = document.getElementById("palco");
   const aviso = document.getElementById("aviso");
   const video = document.getElementById("video");
+  const fundo = document.getElementById("fundo");
+  const tocaFundo = (sim) => {
+    if (!fundo) return;
+    if (sim && !calmo.matches) { const p = fundo.play(); if (p && p.catch) p.catch(() => {}); }
+    else fundo.pause();
+  };
+  if (fundo) {
+    fundo.addEventListener("playing", () => { palco.dataset.fundo = "sim"; });
+    fundo.addEventListener("loadeddata", () => { palco.dataset.fundo = "sim"; });
+    fundo.addEventListener("error", () => { delete palco.dataset.fundo; });
+    document.addEventListener("visibilitychange", () => tocaFundo(document.visibilityState === "visible" && palco.dataset.estado !== "aovivo"));
+  }
 
   window.Palco = {
     estado(nome, titulo, texto) {
@@ -66,6 +78,7 @@
         }
       }
       const semVideo = nome !== "aovivo";
+      tocaFundo(semVideo);
       if (ctx && semVideo && !ligado) { ligado = true; pinta(); requestAnimationFrame(quadro); }
       if (!semVideo) ligado = false;
     },

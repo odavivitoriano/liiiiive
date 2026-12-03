@@ -67,6 +67,9 @@ a { color: inherit; }
   transition: opacity 0.6s ease;
 }
 .palco canvas { image-rendering: pixelated; opacity: 0.9; }
+/* Tela sem transmissão: animação de fundo misturada meio a meio com o chiado */
+.palco .fundo { object-fit: cover; filter: grayscale(1); -webkit-filter: grayscale(1); }
+.palco[data-fundo="sim"] canvas { opacity: 0.5; }
 .aviso {
   position: absolute;
   left: 16px; right: 16px; bottom: clamp(14px, 4%, 32px);
@@ -74,11 +77,13 @@ a { color: inherit; }
   text-transform: uppercase;
   letter-spacing: 0.02em;
   text-wrap: balance;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 12px rgba(0, 0, 0, 0.5);
   z-index: 1;
 }
 .aviso .barras { white-space: pre; }
 .palco[data-estado="aovivo"] video { opacity: 1; }
 .palco[data-estado="aovivo"] canvas,
+.palco[data-estado="aovivo"] .fundo,
 .palco[data-estado="aovivo"] .aviso { display: none; }
 
 /* Vídeo + chat: o chat só aparece ao vivo (coluna à direita no computador, embaixo no celular) */
