@@ -50,6 +50,7 @@ DirectoryIndex index.html
 </IfModule>
 
 AddType audio/mpeg .mp3
+AddType video/mp4 .mp4
 
 <IfModule mod_deflate.c>
   AddOutputFilterByType DEFLATE text/html text/css text/plain text/javascript application/javascript application/x-javascript application/json image/svg+xml
@@ -63,6 +64,7 @@ AddType audio/mpeg .mp3
   ExpiresByType font/woff2 "access plus 1 year"
   ExpiresByType application/font-woff2 "access plus 1 year"
   ExpiresByType audio/mpeg "access plus 30 days"
+  ExpiresByType video/mp4 "access plus 30 days"
   ExpiresByType text/html "access plus 0 seconds"
   ExpiresByType application/json "access plus 0 seconds"
 </IfModule>

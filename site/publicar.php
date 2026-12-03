@@ -38,7 +38,7 @@ $PARTE_MAX       = 600 * 1024;
 $ARQUIVO_MAX     = 30 * 1024 * 1024;   // MP3 da rádio: até ~30 MB (o envio é em até 64 partes de 512 KB)
 $MANIFESTO_MAX   = 2000;
 $EXTENSOES       = array('html', 'css', 'js', 'mjs', 'json', 'php', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'ico',
-                         'woff', 'woff2', 'ttf', 'otf', 'txt', 'xml', 'webmanifest', 'pdf', 'map', 'mp3');
+                         'woff', 'woff2', 'ttf', 'otf', 'txt', 'xml', 'webmanifest', 'pdf', 'map', 'mp3', 'mp4');
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
