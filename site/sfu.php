@@ -21,16 +21,17 @@
 require __DIR__ . '/_lib.php';
 
 // Metade pública da chave da transmissão (a mesma de assets/js/config.js)
-const CHAVE_X = 'buQn9AlLjcLC2vh41xWkJgsXKdJYlY3enX_9hayWrDc';
-const CHAVE_Y = 'goCHDAA-1FazFFqyrIQ_TMH7fNn1FJh3rooKxbBp_HA';
+const CHAVE_X = 'UQ7eYTDt7Dsey91cBFsGeec2CIf4DGQ34BM_7LqLvLI';
+const CHAVE_Y = 'FBVG26JOvNCeCq35iuyGUKXIR8wx2HupGL2NR2qktr4';
 const CF_BASE = 'https://rtc.live.cloudflare.com/v1';
-const VALIDADE_VIVO = 60;          // s sem "vivo" até a live ser dada como encerrada
+const VALIDADE_VIVO = 90;          // s sem "vivo" até a live ser dada como encerrada
 const MAX_ASSISTIR_POR_LIVE = 300; // sessões de público por live (teto de custo)
-const LIMITES = array(             // por endereço (IP), [quantas, em quantos segundos]
-    'assistir' => array(10, 300),
-    'camada'   => array(20, 300),
-    'responder'=> array(20, 300),
-    'turn'     => array(20, 600),
+// Por endereço (IP), [quantas, em quantos segundos]. Folgado: no 4G muita gente divide o mesmo IP.
+const LIMITES = array(
+    'assistir' => array(30, 300),
+    'camada'   => array(60, 300),
+    'responder'=> array(60, 300),
+    'turn'     => array(60, 600),
 );
 
 function responde($codigo, $dados) {
@@ -216,13 +217,16 @@ case 'publicar': {
 
 case 'vivo': {
     $d = dados_assinados($acao, $corpo);
-    $ok = com_estado(function (&$e) use ($d) {
-        if (!no_ar($e) || !isset($d['geracao']) || $d['geracao'] !== $e['geracao']) return false;
+    $r = com_estado(function (&$e) use ($d) {
+        $minha = isset($d['geracao']) && $d['geracao'] === $e['geracao'];
+        if (no_ar($e) && !$minha) return 'outra'; // outra página de controle começou depois: ela fica
+        if (!no_ar($e) || !$minha) return 'fora';
         $e['ate'] = time() + VALIDADE_VIVO;
         estado_publico($e);
-        return true;
+        return 'ok';
     });
-    if (!$ok) responde(409, array('erro' => 'fora-do-ar'));
+    if ($r === 'outra') responde(409, array('erro' => 'outra-live'));
+    if ($r !== 'ok') responde(409, array('erro' => 'fora-do-ar'));
     responde(200, array('ok' => true));
 }
 

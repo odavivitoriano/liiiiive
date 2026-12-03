@@ -31,6 +31,16 @@ st "$B/publicar.php" -X POST -H "X-Tenda-Token: a.b.c" -H "Content-Length: 99999
 echo "-- corpo de uma recusa (não pode mostrar caminho do servidor nem versão do PHP):"
 curl -s -m 30 -X POST "$B/publicar.php" -H "X-Tenda-Token: a.b.c" -d '{"acao":["x"]}' | head -c 300; echo
 curl -s -m 30 "$B/_lib.php" | head -c 200; echo
+echo "######## Ponte com a Cloudflare (sfu.php): esperado 405, 403, 400, 404 e _cf.php fechado"
+st "$B/sfu.php?acao=turn"
+st "$B/sfu.php?acao=turn" -X POST -H "Origin: https://exemplo.com" -d '{}'
+st "$B/sfu.php?acao=publicar" -X POST -H "Content-Type: application/json" -d '{}'
+st "$B/sfu.php?acao=xyz" -X POST -d '{}'
+st "$B/_cf.php"
+st "$B/.estado.tmp"
+h "$B/estado.json"
+h "$B/teste"
+st "$B/teste-controle"   # esperado 404 (o controle de teste também fica no endereço secreto)
 echo "######## Métodos"
 st "$B/" -X TRACE
 st "$B/" -X OPTIONS

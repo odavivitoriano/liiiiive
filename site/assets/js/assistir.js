@@ -1,7 +1,8 @@
 /* tenda_____00 · página de quem assiste.
  * Procura a sala da transmissão, confere a assinatura (só aceita vídeo de quem tem a chave do
  * link de controle) e mostra o vídeo. Durante a live: botão de áudio (rádio + voz quando o
- * microfone do controle está aberto) e chat. Tudo some quando a transmissão acaba. */
+ * microfone do controle está aberto) e chat. Tudo some quando a transmissão acaba.
+ * Com CFG.sfu, o vídeo vem pela Cloudflare (sfu.js) e a sala só leva chat, rádio e microfone. */
 {
   const CFG = window.TENDA;
   const $ = (id) => document.getElementById(id);
@@ -11,7 +12,9 @@
   const SEM_SINAL = ["Sem transmissão", "A transmissão terminou ou não está ativa no momento."];
   const GUARDA_NOME = "tenda_____00-nome";
 
+  const SFU = !!CFG.sfu;
   let peer = null, conn = null, chamada = null, verificado = false, nonce = "";
+  let sfu = null, vez = null, geracao = null, entrando = false, olhaT = null; // vídeo pela Cloudflare
   let espera = null, prazo = null, chavePublica = null;
   let iSala = 0, salaBoa = 0, chatPausado = false;
   let aoVivo = false, somLigado = false, micAberto = false, faixas = null;
@@ -119,7 +122,18 @@
     if (conn) { const c = conn; conn = null; try { c.close(); } catch (e) {} }
   };
 
+  // Modo Cloudflare: a sala só leva o chat; se ela cair, o vídeo continua e a sala é procurada de novo
+  const perdeSala = (ms) => {
+    const tinha = verificado;
+    limpa();
+    if (!aoVivo) return;
+    if (tinha) { iSala = salaBoa; return agenda(ms); }
+    iSala = (iSala + 1) % CFG.salas.length;
+    agenda(iSala === salaBoa ? Math.max(ms, 4000) : 300);
+  };
+
   const semSinal = (ms = 4000) => {
+    if (SFU) return perdeSala(ms);
     const estavaAoVivo = aoVivo;
     limpa();
     video.srcObject = null;
@@ -161,11 +175,17 @@
   async function recebe(c, m) {
     if (conn !== c || !m || typeof m !== "object") return;
     if (m.t === "assinatura" && typeof m.s === "string" && m.s.length < 200) {
-      if (await confere(m.s)) { verificado = true; c.send({ t: "pronto" }); }
+      if (await confere(m.s)) { verificado = true; if (SFU) { salaBoa = iSala; clearTimeout(prazo); } c.send({ t: "pronto" }); }
       else semSinal(15000);
       return;
     }
     if (!verificado) return; // nada vale antes de a transmissão provar quem é
+    if (m.t === "lotado" && SFU) {
+      limpa();
+      chat.aviso("Chat lotado — tentando entrar de novo em instantes.");
+      agenda(30000);
+      return;
+    }
     if (m.t === "lotado") {
       limpa();
       Palco.estado("offline", "Transmissão lotada", "Tentando de novo em instantes.");
@@ -173,7 +193,7 @@
       return;
     }
     switch (m.t) {
-      case "fim": semSinal(5000); break;
+      case "fim": if (SFU) { perdeSala(5000); olhaJa(); } else semSinal(5000); break;
       case "estado":
         chat.limpa();
         if (Array.isArray(m.historico)) m.historico.slice(-60).forEach((x) => chat.adiciona(x));
@@ -199,6 +219,7 @@
   }
 
   function tenta() {
+    if (SFU && !aoVivo) return;
     if (!peer || peer.destroyed) return comeca();
     if (peer.disconnected) { peer.reconnect(); return agenda(4000); }
     limpa();
@@ -215,11 +236,21 @@
     c.on("error", () => { if (conn === c) semSinal(); });
   }
 
-  function comeca() {
+  async function comeca() {
     if (peer) { try { peer.destroy(); } catch (e) {} }
-    peer = new Peer(CFG.peer);
+    peer = null;
+    let op = CFG.peer;
+    if (SFU) {
+      if (!aoVivo) return;
+      // repasse (TURN) também para o chat: entra mesmo em rede fechada
+      const ice = await Sfu.servidores();
+      if (!aoVivo || peer) return;
+      op = { ...CFG.peer, config: { ...CFG.peer.config, iceServers: [...CFG.peer.config.iceServers, ...ice] } };
+    }
+    peer = new Peer(op);
     peer.on("open", () => tenta());
     peer.on("call", (c) => {
+      if (SFU) { try { c.close(); } catch (e) {} return; }
       if (!CFG.salas.includes(c.peer) || !verificado || !conn || conn.peer !== c.peer) { try { c.close(); } catch (e) {} return; }
       salaBoa = iSala;
       clearTimeout(prazo);
@@ -243,7 +274,7 @@
       if (e.type === "peer-unavailable") semSinal(5000);
       else if (["network", "server-error", "socket-error", "socket-closed", "browser-incompatible"].includes(e.type)) {
         limpa();
-        if (!video.srcObject) { ficaAoVivo(false); Palco.estado("offline", ...SEM_SINAL); }
+        if (!SFU && !video.srcObject) { ficaAoVivo(false); Palco.estado("offline", ...SEM_SINAL); }
         clearTimeout(espera);
         espera = setTimeout(comeca, 8000);
       }
@@ -251,15 +282,88 @@
     peer.on("disconnected", () => setTimeout(() => { if (peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 3000));
   }
 
+  // Vídeo pela Cloudflare --------------------------------------------------------------------
+  // estado.json diz se está ao vivo (e qual live); a cada live nova, entra de novo.
+  let avisoFora = "";
+  function mostraFora(titulo) { // só redesenha se mudou (o aviso é lido por leitores de tela)
+    if (avisoFora === titulo[0]) return;
+    avisoFora = titulo[0];
+    Palco.estado("offline", ...titulo);
+  }
+  function saiSfu() { vez = null; if (sfu) { const s = sfu; sfu = null; s.fecha(); } geracao = null; }
+  function foraDoAr(titulo = SEM_SINAL) {
+    saiSfu();
+    limpa(); clearTimeout(espera);
+    if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+    video.srcObject = null;
+    ficaAoVivo(false);
+    mostraFora(titulo);
+  }
+  const olhaDepois = (ms) => { clearTimeout(olhaT); olhaT = setTimeout(olha, ms); };
+  const olhaJa = () => olhaDepois(300);
+  async function olha() {
+    clearTimeout(olhaT);
+    if (entrando) return olhaDepois(2000);
+    const e = await Sfu.estado();
+    if (e === null) return olhaDepois(8000); // sem rede: tenta de novo
+    if (!e.aoVivo) {
+      if (aoVivo || sfu) foraDoAr();
+      else mostraFora(SEM_SINAL);
+      return olhaDepois(5000);
+    }
+    if (!sfu || e.geracao !== geracao) await entra(e.geracao);
+    olhaDepois(10000);
+  }
+  async function entra(g) {
+    entrando = true;
+    saiSfu();
+    geracao = g;
+    const esta = {}; // identifica esta entrada (o vídeo pode chegar antes de assiste() terminar)
+    vez = esta;
+    try {
+      const s = await Sfu.assiste({
+        palco: $("palco"),
+        aoVideo(st) {
+          if (vez !== esta) return;
+          video.muted = !somLigado;
+          video.srcObject = st;
+          const toca = video.play();
+          if (toca && toca.catch) toca.catch(() => { video.muted = true; somLigado = false; desenhaSom(); video.play().catch(() => {}); });
+          Palco.estado("aovivo");
+          avisoFora = "";
+          const novo = !aoVivo;
+          ficaAoVivo(true);
+          if (novo || !peer) { iSala = salaBoa; comeca(); }
+          else if (!conn) agenda(300);
+        },
+        aoCair() { if (vez === esta) { vez = null; sfu = null; geracao = null; olhaDepois(1500); } },
+      });
+      if (vez === esta) sfu = s; else s.fecha();
+    } catch (err) {
+      if (vez === esta) { vez = null; geracao = null; }
+      if (err.status === 409) foraDoAr();
+      else if (err.status === 429 && err.message === "lotado") { foraDoAr(["Transmissão lotada", "Tentando de novo em instantes."]); olhaDepois(30000); }
+      else olhaDepois(err.status === 503 ? 3000 : 8000); // ainda começando, ou erro passageiro
+    }
+    entrando = false;
+  }
+
   ficaAoVivo(false);
   Palco.estado("offline", "Conectando", "Procurando a transmissão.");
-  if (!window.Peer || !window.crypto || !crypto.subtle) Palco.estado("offline", ...SEM_SINAL);
+  if (!window.Peer || !window.crypto || !crypto.subtle || (SFU && !window.RTCPeerConnection)) Palco.estado("offline", ...SEM_SINAL);
+  else if (SFU) olha();
   else comeca();
 
   // Ao voltar para a aba depois de muito tempo, confere se ainda está conectado
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && !chamada) agenda(300);
+    if (document.visibilityState !== "visible") return;
+    if (SFU) { olhaJa(); if (aoVivo && !verificado) agenda(300); }
+    else if (!chamada) agenda(300);
   });
-  addEventListener("pagehide", () => { limpa(); clearTimeout(espera); if (peer) peer.destroy(); });
-  addEventListener("pageshow", (e) => { if (e.persisted) { ficaAoVivo(false); Palco.estado("offline", ...SEM_SINAL); comeca(); } });
+  addEventListener("pagehide", () => { limpa(); clearTimeout(espera); clearTimeout(olhaT); saiSfu(); if (peer) peer.destroy(); });
+  addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    ficaAoVivo(false); Palco.estado("offline", ...SEM_SINAL);
+    if (SFU) olha(); else comeca();
+  });
 }

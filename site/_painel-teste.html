@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>tenda_____00 · teste · controle</title>
+<link rel="preload" href="/tenda_____00/assets/fonts/geist-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/tenda_____00/assets/css/tenda.css?v=6">
+</head>
+<body class="controle">
+<header class="topo">
+  <time class="relogio" id="relogio">--/--/---- --:--:-- GMT-3</time>
+  <h1 class="titulo">tenda_____00</h1>
+  <a class="insta" href="https://www.instagram.com/tenda_____00/" target="_blank" rel="noopener">@tenda_____00</a>
+</header>
+<div class="conteudo" id="conteudo" data-aovivo="nao">
+  <div class="coluna">
+    <main class="palco" id="palco" data-estado="offline">
+      <video class="fundo" id="fundo" src="/tenda_____00/assets/fundo/fundo.mp4?v=1" poster="/tenda_____00/assets/fundo/fundo.jpg?v=1" muted loop autoplay playsinline preload="auto" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>
+      <canvas id="ruido" width="192" height="108" aria-hidden="true"></canvas>
+      <video id="video" muted autoplay playsinline disablepictureinpicture disableremoteplayback aria-label="Prévia da câmera"></video>
+      <p class="aviso" id="aviso" role="status" aria-live="polite">Carregando</p>
+      <span class="selo" aria-hidden="true"></span>
+    </main>
+    <section class="barra" id="barra" data-aovivo="nao" aria-label="Controle da transmissão">
+      <div class="linha">
+        <span class="estado" id="status" role="status">Desligado</span>
+        <span class="contagem" id="contagem">0 espectadores</span>
+      </div>
+      <div class="botoes">
+        <label class="escolha"><span class="sr">Câmera</span><select id="camera" disabled><option>Câmera</option></select></label>
+        <button type="button" id="iniciar" disabled>Ligar câmera</button>
+        <button type="button" id="mic" disabled>Abrir microfone</button>
+        <button type="button" id="copiar">Copiar link</button>
+      </div>
+      <div class="linha" id="linha-radio" hidden>
+        <span class="faixa" id="faixa">Rádio</span>
+        <button type="button" id="bradio">Pausar rádio</button>
+      </div>
+      <button type="button" class="discreto" id="esquecer" hidden>Esquecer a chave neste aparelho</button>
+    </section>
+  </div>
+  <aside class="chat" id="chat" aria-label="Chat da transmissão" hidden>
+    <div class="caixa">
+      <div class="topo-chat"><span>Chat</span><button type="button" id="bchat">Pausar chat</button></div>
+      <ol class="mensagens" id="mensagens" aria-live="polite"></ol>
+      <form class="envio" id="envio" autocomplete="off">
+        <div class="linha-envio">
+          <input id="texto" name="texto" maxlength="280" placeholder="Mensagem como tenda_____00" aria-label="Mensagem" enterkeyhint="send">
+          <button type="submit">Enviar</button>
+        </div>
+      </form>
+    </div>
+  </aside>
+</div>
+<script src="/tenda_____00/assets/js/config-teste.js?v=2"></script>
+<script src="/tenda_____00/assets/js/peerjs.min.js?v=1.5.5"></script>
+<script src="/tenda_____00/assets/js/comum.js?v=5"></script>
+<script src="/tenda_____00/assets/js/sfu.js?v=1"></script>
+<script src="/tenda_____00/assets/js/controle.js?v=6"></script>
+</body>
+</html>

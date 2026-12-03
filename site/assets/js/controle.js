@@ -4,9 +4,12 @@
  * 2. Iniciar: abre a sala no servidor de sinalização e envia o vídeo para cada pessoa que chega,
  *    depois de provar com a chave do link de controle que é a transmissão oficial.
  * 3. Durante a live: microfone (abre e fecha), rádio (pausa e continua, igual para todos)
- *    e chat. O chat passa por aqui e não fica guardado em lugar nenhum: some ao encerrar. */
+ *    e chat. O chat passa por aqui e não fica guardado em lugar nenhum: some ao encerrar.
+ * Com CFG.sfu, o vídeo vai uma vez só para a Cloudflare (sfu.js), que repassa para todos;
+ * a sala continua levando chat, rádio e microfone para cada pessoa. */
 {
   const CFG = window.TENDA;
+  const SFU = !!CFG.sfu;
   const $ = (id) => document.getElementById(id);
   const palco = $("palco"), video = $("video"), barra = $("barra"), status = $("status"), contagem = $("contagem");
   const bIniciar = $("iniciar"), bCopiar = $("copiar"), lista = $("camera"), bMic = $("mic");
@@ -25,10 +28,27 @@
   let mensagens = [], seq = 0, chatPausado = false, publica_ = null;
   const silenciados = new Set();
   const radio = { tocando: false, base: 0, marco: 0 };
+  // Cloudflare: tx = publicação ativa; sfuTexto/salaTexto = avisos de cada parte (vazio = tudo certo)
+  let tx = null, publicando = false, republicaT = null, preEncerrar = null, sfuTexto = "", salaTexto = "", opPeer = CFG.peer;
   try { escolhida = localStorage.getItem(GUARDA_CAMERA); } catch (e) {}
 
   const mostra = (texto, aoVivo) => { status.textContent = texto; barra.dataset.aovivo = aoVivo ? "sim" : "nao"; };
-  const ativos = () => { let n = 0; for (const x of conexoes.values()) if (x.call) n++; return n; };
+  // Situação da sala (chat). No modo Cloudflare ela não decide se está ao vivo: só complementa.
+  function atualizaStatus() {
+    if (!ligado) return;
+    if (sfuTexto) return mostra(sfuTexto, false);
+    mostra(salaTexto ? `Ao vivo · chat: ${salaTexto}` : "Ao vivo", true);
+  }
+  function mostraSala(texto, ok) {
+    if (!SFU) return mostra(texto, ok);
+    salaTexto = ok ? "" : texto.charAt(0).toLowerCase() + texto.slice(1);
+    atualizaStatus();
+  }
+  function mostraNormal() {
+    if (!ligado) return mostra("Prévia — ainda não está ao vivo", false);
+    if (SFU) atualizaStatus(); else mostra("Ao vivo", true);
+  }
+  const ativos = () => { let n = 0; for (const x of conexoes.values()) if (SFU ? x.pronto : x.call) n++; return n; };
   const conta = () => { const n = ativos(); contagem.textContent = `${n} ${n === 1 ? "espectador" : "espectadores"}`; };
   const modo = (m) => { palco.dataset.modo = m; }; // "", "previa" ou "aovivo" (selo sobre o vídeo)
   const enviaTodos = (msg) => { for (const x of conexoes.values()) if (x.pronto) { try { x.conn.send(msg); } catch (e) {} } };
@@ -54,7 +74,9 @@
 
   // Câmeras ---------------------------------------------------------------------------
   async function abreCamera(id) {
-    const v = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
+    // Pela Cloudflare a câmera abre em 1080p (o envio é um só); direto (P2P), em 720p
+    const v = SFU ? { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } }
+      : { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
     if (id) v.deviceId = { exact: id }; else v.facingMode = { ideal: "environment" };
     const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: v });
     const t = s.getVideoTracks()[0];
@@ -75,6 +97,7 @@
       const s = remetente(x.call && x.call.peerConnection, "video");
       if (s) s.replaceTrack(t).catch(() => {});
     }
+    if (tx) tx.video.replaceTrack(t).catch(() => {});
     if (antigo && antigo !== novo) antigo.getTracks().forEach((x) => x.stop());
     const id = t.getSettings && t.getSettings().deviceId;
     if (id) { escolhida = id; try { localStorage.setItem(GUARDA_CAMERA, id); } catch (e) {} }
@@ -126,7 +149,7 @@
     catch (e) {
       try { usa(await abreCamera(atual)); } catch (e2) { caiu(); }
       mostra("Não foi possível abrir essa câmera", ligado);
-      setTimeout(() => { if (stream) mostra(ligado ? "Ao vivo" : "Prévia — ainda não está ao vivo", ligado); }, 3000);
+      setTimeout(() => { if (stream) mostraNormal(); }, 3000);
     }
     abrindo = false;
     await atualizaLista();
@@ -139,7 +162,7 @@
     if (reabrindo) return;
     reabrindo = true;
     for (let i = 0; i < 5 && document.visibilityState === "visible"; i++) {
-      try { usa(await abreCamera(escolhida)); reabrindo = false; mostra(ligado ? "Ao vivo" : "Prévia — ainda não está ao vivo", ligado); return atualizaLista(); }
+      try { usa(await abreCamera(escolhida)); reabrindo = false; mostraNormal(); return atualizaLista(); }
       catch (e) { await new Promise((ok) => setTimeout(ok, 2000)); }
     }
     reabrindo = false;
@@ -170,6 +193,7 @@
       const s = remetente(x.call && x.call.peerConnection, "audio");
       if (s) s.replaceTrack(t).catch(() => {});
     }
+    if (tx) tx.audio.replaceTrack(t).catch(() => {});
   };
   async function abreMic() {
     if (!ligado || mic) return;
@@ -184,7 +208,7 @@
       enviaTodos({ t: "mic", aberto: true });
     } catch (e) {
       mostra("Sem acesso ao microfone", true);
-      setTimeout(() => { if (ligado) mostra("Ao vivo", true); }, 3000);
+      setTimeout(() => { if (ligado) mostraNormal(); }, 3000);
     }
     botoes();
   }
@@ -341,7 +365,13 @@
         }
         return;
       }
-      if (m.t === "pronto" && x.oi && !x.lotado && !x.call && stream) {
+      if (SFU && m.t === "pronto" && x.oi && !x.lotado && !x.pronto) {
+        x.pronto = true; // o vídeo vai pela Cloudflare; aqui só chat, rádio e microfone
+        conn.send({ t: "estado", mic: !!mic, chatPausado, radio: estadoRadio(), historico: mensagens.slice(-60).map(publica) });
+        conta();
+        return;
+      }
+      if (!SFU && m.t === "pronto" && x.oi && !x.lotado && !x.call && stream) {
         x.pronto = true;
         conn.send({ t: "estado", mic: !!mic, chatPausado, radio: estadoRadio(), historico: mensagens.slice(-60).map(publica) });
         const saida = new MediaStream([stream.getVideoTracks()[0], mic || trilhaSilenciosa()]);
@@ -357,7 +387,7 @@
           else if (s === "failed") sai(conn.peer, conn);
           else if (s === "disconnected") setTimeout(() => { if (pc.iceConnectionState === "disconnected") sai(conn.peer, conn); }, 8000);
         });
-      } else if (m.t === "msg" && x.pronto && x.call) {
+      } else if (m.t === "msg" && x.pronto && (SFU || x.call)) {
         msgDeQuemAssiste(conn, x, m);
       }
     });
@@ -391,33 +421,33 @@
   function abreSala(i = 0) {
     clearTimeout(tentativa);
     if (peer) { try { peer.destroy(); } catch (e) {} }
-    mostra("Conectando…", false);
-    const p = new Peer(CFG.salas[i], CFG.peer);
+    mostraSala("Conectando…", false);
+    const p = new Peer(CFG.salas[i], opPeer);
     peer = p;
-    p.on("open", () => { if (peer === p) mostra("Ao vivo", true); });
+    p.on("open", () => { if (peer === p) mostraSala("Ao vivo", true); });
     p.on("connection", (conn) => { if (peer === p) recebe(conn, p); else { try { conn.close(); } catch (e) {} } });
     p.on("error", (e) => {
       if (peer !== p) return;
       if (e.type === "unavailable-id") {
         p.destroy();
         peer = null;
-        mostra("Conferindo a sala…", false);
+        mostraSala("Conferindo a sala…", false);
         provaSala(CFG.salas[i]).then((outraPagina) => {
           if (!ligado || peer) return;
           if (outraPagina) {
-            mostra("Já tem uma transmissão aberta em outra página de controle — tentando de novo…", false);
+            mostraSala("Já tem uma transmissão aberta em outra página de controle — tentando de novo…", false);
             tentativa = setTimeout(() => { if (ligado && !peer) abreSala(i); }, 8000);
             return;
           }
           // Sala ocupada por alguém sem a chave (ou que caiu há pouco): passa para a próxima
           const prox = (i + 1) % CFG.salas.length;
           if (prox === 0) {
-            mostra("Salas ocupadas — tentando de novo…", false);
+            mostraSala("Salas ocupadas — tentando de novo…", false);
             tentativa = setTimeout(() => { if (ligado && !peer) abreSala(0); }, 8000);
           } else abreSala(prox);
         });
       } else if (["network", "server-error", "socket-error", "socket-closed"].includes(e.type)) {
-        mostra("Sem conexão — tentando de novo…", false);
+        mostraSala("Sem conexão — tentando de novo…", false);
         clearTimeout(tentativa);
         tentativa = setTimeout(() => {
           if (!ligado || peer !== p) return;
@@ -427,10 +457,71 @@
     });
     p.on("disconnected", () => {
       if (peer !== p || !ligado) return;
-      mostra("Reconectando…", ativos() > 0);
+      if (SFU) mostraSala("Reconectando…", false); else mostra("Reconectando…", ativos() > 0);
       setTimeout(() => { if (peer === p && ligado && !p.destroyed && p.disconnected) p.reconnect(); }, 2000);
     });
   }
+
+  // Cloudflare ------------------------------------------------------------------------------
+  function republica(ms, texto) {
+    sfuTexto = texto;
+    atualizaStatus();
+    clearTimeout(republicaT);
+    republicaT = setTimeout(() => { if (ligado && !tx) publicaSfu(); }, ms);
+  }
+  // Deixa pronto um "encerrar" assinado, para mandar mesmo se a página fechar de repente
+  async function preparaEncerrar() {
+    const t = tx;
+    if (!t) return;
+    try { const c = await Sfu.assina("encerrar", { geracao: t.geracao, mids: t.mids }, chave); if (tx === t) preEncerrar = c; } catch (e) {}
+  }
+  async function publicaSfu() {
+    if (!ligado || publicando || tx || !stream) return;
+    publicando = true;
+    clearTimeout(republicaT);
+    sfuTexto = sfuTexto || "Conectando à transmissão…";
+    atualizaStatus();
+    let t = null;
+    try {
+      t = await Sfu.publica({
+        chave, trilhaVideo: stream.getVideoTracks()[0], trilhaAudio: mic || trilhaSilenciosa(), bits: CFG.camadas,
+        aoCair: () => { if (tx === t) { tx = null; preEncerrar = null; t.fecha(); republica(1500, "Conexão caiu — reconectando…"); } },
+      });
+    } catch (e) {
+      publicando = false;
+      if (!ligado) return;
+      if (e.status === 401 && e.message === "horario") return republica(15000, "O relógio deste aparelho está errado — acerte a data e a hora");
+      if (e.status === 503) return republica(30000, "A transmissão pela Cloudflare está desligada no servidor");
+      return republica(5000, "Não conectou — tentando de novo…");
+    }
+    publicando = false;
+    if (!ligado) { encerraTx(t); return; } // encerrou enquanto conectava
+    tx = t;
+    sfuTexto = "";
+    // câmera ou microfone podem ter mudado enquanto conectava
+    if (stream) t.video.replaceTrack(stream.getVideoTracks()[0]).catch(() => {});
+    t.audio.replaceTrack(mic || trilhaSilenciosa()).catch(() => {});
+    atualizaStatus();
+    preparaEncerrar();
+  }
+  function encerraTx(t) {
+    if (!t) return;
+    Sfu.assinado("encerrar", { geracao: t.geracao, mids: t.mids }, chave).catch(() => {}).finally(() => t.fecha());
+  }
+  // A cada 20 s avisa o servidor que continua no ar (sem aviso por 90 s, a live é dada como encerrada)
+  setInterval(async () => {
+    const t = tx;
+    if (!SFU || !ligado || !t) return;
+    try { await Sfu.assinado("vivo", { geracao: t.geracao }, chave); preparaEncerrar(); }
+    catch (e) {
+      if (e.status !== 409 || tx !== t) return;
+      tx = null; preEncerrar = null; t.fecha();
+      if (e.message === "outra-live") { // a live foi iniciada em outro aparelho: este para, sem brigar
+        encerrar();
+        mostra("A live foi iniciada em outra página de controle — esta parou", false);
+      } else republica(500, "Reconectando…");
+    }
+  }, 20000);
 
   // Tela acesa enquanto transmite
   async function segura() {
@@ -453,7 +544,15 @@
     radioComeca();
     modo("aovivo");
     segura();
-    abreSala();
+    if (SFU) {
+      sfuTexto = ""; salaTexto = "";
+      publicaSfu();
+      // a sala do chat também usa o repasse (TURN), para quem está em rede fechada conseguir entrar
+      Sfu.servidores().then((ice) => {
+        opPeer = { ...CFG.peer, config: { ...CFG.peer.config, iceServers: [...CFG.peer.config.iceServers, ...ice] } };
+        if (ligado && !peer) abreSala();
+      });
+    } else abreSala();
     botoes();
   }
 
@@ -462,6 +561,7 @@
     if (faixas && radio.tocando) radioPara();
     ligado = false;
     clearTimeout(tentativa);
+    if (SFU) { clearTimeout(republicaT); const t = tx; tx = null; preEncerrar = null; sfuTexto = ""; salaTexto = ""; encerraTx(t); }
     for (const x of conexoes.values()) { try { x.conn.send({ t: "fim" }); } catch (e) {} }
     const p = peer, todas = [...conexoes.values()];
     peer = null;
@@ -491,7 +591,7 @@
     navigator.mediaDevices.addEventListener("devicechange", () => atualizaLista());
   }
   bCopiar.addEventListener("click", async () => {
-    const link = new URL("./", location.href).href;
+    const link = new URL(CFG.pagina || "./", location.href).href;
     try { await navigator.clipboard.writeText(link); bCopiar.textContent = "Link copiado"; }
     catch (e) { bCopiar.textContent = link; bCopiar.style.textTransform = "none"; }
     setTimeout(() => { bCopiar.textContent = "Copiar link"; bCopiar.style.textTransform = ""; }, 4000);
@@ -505,11 +605,13 @@
     segura();
     if (ctxAudio && ctxAudio.state === "suspended") ctxAudio.resume().catch(() => {});
     if (peer && !peer.destroyed && peer.disconnected) peer.reconnect();
+    if (SFU && !tx && !publicando) publicaSfu();
   });
   addEventListener("beforeunload", (e) => { if (ligado) { e.preventDefault(); e.returnValue = ""; } });
   addEventListener("pagehide", () => {
     if (!ligado) return;
     if (faixas && radio.tocando) guardaRadio();
+    if (SFU && preEncerrar) { Sfu.pede("encerrar", preEncerrar, true).catch(() => {}); preEncerrar = null; }
     for (const x of conexoes.values()) { try { x.conn.send({ t: "fim" }); } catch (e) {} }
   });
 

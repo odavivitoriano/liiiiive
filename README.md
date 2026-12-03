@@ -36,6 +36,22 @@ celular (controle) ──vídeo direto (WebRTC)──▶ cada pessoa que assiste
 - **Chat:** as mensagens vão de quem assiste para o aparelho que transmite e de lá para os outros (pela mesma conexão do vídeo). Nada fica guardado em servidor; ao encerrar, tudo some. Limites: nome até 24 caracteres, mensagem até 280, no máximo uma mensagem a cada 1,5 s (e 3 a cada 8 s) por pessoa. Nomes com "tenda" são reservados para a transmissão. **Pausar chat** trava o envio para todo mundo.
 - **Data e hora:** do relógio de quem assiste, convertida para o horário de Brasília (`DD/MM/AAAA HH:MM:SS GMT-3`).
 
+## Teste: vídeo pela Cloudflare (para 20 a 60 pessoas)
+
+Páginas de teste, iguais às oficiais: <https://pacificadores.org/tenda_____00/teste> (público) e o endereço secreto do controle com `-teste` no final (controle; usa a chave já guardada no aparelho). Elas usam `config-teste.js` (`sfu: true`) e salas de chat próprias, então nunca se misturam com a live oficial.
+
+```
+computador (controle) ──1 envio: 1080p + 720p + 360p──▶ Cloudflare Realtime ──▶ cada pessoa
+        └──── chat, rádio e microfone pela sala (PeerJS + repasse TURN) ────▶ cada pessoa
+```
+
+- O computador manda o vídeo **uma vez só** (~4 Mbps de envio), em três qualidades ao mesmo tempo; a Cloudflare repassa para todo mundo. Cada pessoa recebe a melhor que faz diferença na tela dela (celular: 720p), desce sozinha se a internet não aguentar (perda > 4% ou menos de 12 quadros/s) e tenta subir depois; com a aba escondida, 360p.
+- `site/sfu.php` fala com a Cloudflare. As chaves ficam nos Secrets do GitHub (`CF_APP_ID`, `CF_APP_SECRET`, `CF_TURN_ID`, `CF_TURN_TOKEN`); a cada publicação o `scripts/chaves.mjs` grava `_cf.php` no servidor (não abre pelo navegador, nunca entra no repositório e nunca vai pelo FTP).
+- Só o controle com a chave consegue iniciar, manter e encerrar (pedido assinado, que vale uma vez só e por 5 minutos). O controle avisa a cada 20 s que continua no ar; sem aviso por 90 s, a live é dada como encerrada. Se a página do controle fechar de repente, um "encerrar" já assinado sai junto.
+- Quem assiste ganha um bilhete por sessão; limites por endereço e no máximo 300 entradas por live (teto de custo). `estado.json` (escrito pelo `sfu.php`) diz se está ao vivo.
+- Cota gratuita da Cloudflare: 1.000 GB por mês. Em 1080p cada pessoa gasta ~1,1 GB por hora (720p: ~0,5 GB): 30 pessoas por 1 hora ≈ 35 GB.
+- Para virar a página oficial: colocar `sfu: true` e `camadas` no `config.js` (e subir `maxEspectadores`, que passa a ser só o limite do chat).
+
 ## Pastas
 
 | Caminho | O que é |
@@ -51,6 +67,8 @@ celular (controle) ──vídeo direto (WebRTC)──▶ cada pessoa que assiste
 | `scripts/radio.mjs` | monta `lista.json` (ordem, título e duração dos MP3) antes de publicar |
 | `site/.htaccess` | HTTPS, rota do endereço secreto, cabeçalhos de segurança (só a página de controle pode pedir a câmera) |
 | `site/publicar.php`, `site/_lib.php`, `scripts/publicar.mjs` | publicação por HTTPS, igual ao lira-site |
+| `site/teste.html`, `site/_painel-teste.html`, `site/assets/js/config-teste.js` | páginas de teste com o vídeo pela Cloudflare |
+| `site/sfu.php`, `site/assets/js/sfu.js`, `scripts/chaves.mjs` | ponte com a Cloudflare Realtime e chaves vindas dos Secrets |
 | `.github/workflows/deploy.yml` | envio automático para a Locaweb a cada alteração em `site/` |
 
 ## Publicação na Locaweb
@@ -106,5 +124,5 @@ Auditoria feita em 02/12/2026. Para repetir os testes no site no ar (só leitura
 Última troca: 03/12/2026. Se o link de controle vazar:
 
 1. Sorteie um endereço novo (28 caracteres de `a-z` e `0-9`) e coloque em `RESUMO`, no `painel.php`, o SHA-256 de `tenda_____00|controle|<endereço>`. O endereço em si não entra no repositório.
-2. Gere um novo par de chaves ECDSA P-256 e coloque a parte pública (`x`, `y`) em `chavePublica` no `config.js` (e suba o `?v=` do `config.js` no `index.html` e no `_painel.html`, para ninguém ficar com a chave velha em cache).
+2. Gere um novo par de chaves ECDSA P-256 e coloque a parte pública (`x`, `y`) em `chavePublica` no `config.js` e no `config-teste.js`, e em `CHAVE_X`/`CHAVE_Y` no `sfu.php` (e suba o `?v=` do `config.js` no `index.html`, `teste.html`, `_painel.html` e `_painel-teste.html`, para ninguém ficar com a chave velha em cache).
 3. Monte o link novo: `https://pacificadores.org/tenda_____00/<endereço>#chave=<d>`. O link antigo deixa de valer assim que o site for publicado de novo. Nos celulares que já tinham a chave antiga guardada, basta abrir o link novo uma vez.

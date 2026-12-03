@@ -1,5 +1,6 @@
 # tenda_____00 · pacificadores.org/tenda_____00/ (quem assiste). O controle fica num endereço secreto
 # (fora do repositório): o painel.php só entrega a página para o endereço certo; o resto é 404.
+# /teste (público) e <endereço>-teste (controle): as mesmas páginas com o vídeo pela Cloudflare (sfu.php).
 DirectoryIndex index.html
 <IfModule mod_rewrite.c>
   RewriteEngine On
@@ -7,7 +8,9 @@ DirectoryIndex index.html
   # Sempre HTTPS (a câmera só funciona em HTTPS). A Locaweb atende primeiro (nginx) e avisa o Apache pelo X-Forwarded-Proto.
   RewriteCond %{HTTP:X-Forwarded-Proto} =http
   RewriteRule ^ https://pacificadores.org%{REQUEST_URI} [R=301,L]
-  RewriteRule ^([a-z0-9]{28})$ painel.php?p=$1 [L]
+  RewriteRule ^([a-z0-9]{28})(-teste)?$ painel.php?p=$1&t=$2 [L]
+  RewriteRule ^teste/$ teste [R=301,L]
+  RewriteRule ^teste$ teste.html [L]
 </IfModule>
 
 # Segurança --------------------------------------------------------------------
@@ -34,7 +37,7 @@ DirectoryIndex index.html
   Header always set Cross-Origin-Resource-Policy "same-origin"
   Header always set Strict-Transport-Security "max-age=15552000"
   # Política de conteúdo: só arquivos do próprio site; a única conexão externa é o servidor
-  # de sinalização do PeerJS (o vídeo em si vai direto do celular para quem assiste, por WebRTC).
+  # de sinalização do PeerJS. O vídeo vai por WebRTC (direto, ou pela Cloudflare via sfu.php).
   <FilesMatch "\.html$">
     Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'; require-trusted-types-for 'script'; trusted-types 'none'; upgrade-insecure-requests"
   </FilesMatch>
@@ -47,6 +50,14 @@ DirectoryIndex index.html
     Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'; upgrade-insecure-requests"
     Header always set Referrer-Policy "no-referrer"
     Header always set Cache-Control "no-store"
+  </Files>
+  <FilesMatch "^teste\.html$">
+    Header always set X-Robots-Tag "noindex, nofollow"
+  </FilesMatch>
+  # Situação da live (escrito pelo sfu.php): nunca guardar cópia
+  <Files "estado.json">
+    Header always set Cache-Control "no-store"
+    Header always set X-Robots-Tag "noindex"
   </Files>
 </IfModule>
 

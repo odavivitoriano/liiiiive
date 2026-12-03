@@ -8,6 +8,7 @@ header_remove('X-Powered-By');
 const RESUMO = 'a83e7a695c4d35af0eb09f02fe465c24d6792f1ba6c9334eb194176b5387c888';
 
 $p = isset($_GET['p']) && is_string($_GET['p']) ? $_GET['p'] : '';
+$teste = isset($_GET['t']) && $_GET['t'] === '-teste'; // <endereço>-teste: controle das páginas de teste (Cloudflare)
 $metodo = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '';
 $certo = ($metodo === 'GET' || $metodo === 'HEAD')
     && preg_match('/^[a-z0-9]{28}$/', $p) === 1
@@ -21,4 +22,4 @@ if (!$certo) {
     exit;
 }
 header('Content-Type: text/html; charset=utf-8');
-readfile(__DIR__ . '/_painel.html');
+readfile(__DIR__ . ($teste ? '/_painel-teste.html' : '/_painel.html'));
