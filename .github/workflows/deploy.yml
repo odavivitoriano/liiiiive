@@ -44,6 +44,14 @@ jobs:
       - name: Montar a lista da rádio (MP3 de site/assets/radio/)
         run: node scripts/radio.mjs
 
+      - name: Chaves da Cloudflare (arquivo protegido no servidor)
+        env:
+          CF_APP_ID: ${{ secrets.CF_APP_ID }}
+          CF_APP_SECRET: ${{ secrets.CF_APP_SECRET }}
+          CF_TURN_ID: ${{ secrets.CF_TURN_ID }}
+          CF_TURN_TOKEN: ${{ secrets.CF_TURN_TOKEN }}
+        run: node scripts/chaves.mjs
+
       - name: Publicar por HTTPS
         id: https
         continue-on-error: true
@@ -59,6 +67,12 @@ jobs:
           protocol: ${{ vars.FTP_PROTOCOL || 'ftp' }}
           local-dir: ./site/
           server-dir: ${{ vars.FTP_DIR || '/public_html/tenda_____00/' }}
+          # As chaves da Cloudflare nunca vão pelo FTP (sem criptografia); só pelo HTTPS.
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            _cf.php
 
       - name: Falhou?
         if: steps.https.outcome == 'failure' && env.FTP_CONFIGURADO != 'true'

@@ -4,3 +4,6 @@ site/cache/*
 !site/cache/.htaccess
 .DS_Store
 site/assets/radio/lista.json
+site/_cf.php
+site/estado.json
+site/.estado.tmp
