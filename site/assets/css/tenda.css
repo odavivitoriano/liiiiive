@@ -68,7 +68,8 @@ a { color: inherit; }
 }
 .palco canvas { image-rendering: pixelated; opacity: 0.9; }
 /* Tela sem transmissão: animação de fundo misturada meio a meio com o chiado */
-.palco .fundo { object-fit: cover; filter: grayscale(1); -webkit-filter: grayscale(1); }
+/* (o vídeo da live começa transparente; o de fundo não: precisa aparecer desde o início) */
+.palco .fundo { object-fit: cover; filter: grayscale(1); -webkit-filter: grayscale(1); opacity: 1; transition: none; }
 .palco[data-fundo="sim"] canvas { opacity: 0.5; }
 .aviso {
   position: absolute;
