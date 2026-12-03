@@ -7,16 +7,18 @@ lista() { printf '%-62s ' "$1"; curl -s -m 30 "$1" | grep -qiE '<title>Index of|
 
 echo "######## Cabeçalhos"
 h "$B/"
-h "$B/controle"
+h "$B/painel.php"
 h "$B/assets/js/config.js?v=4"
 h "$B/assets/fonts/geist-mono-latin-400-normal.woff2"
 h "$B/naoexiste.html"
 echo "######## HTTP -> HTTPS e rotas"
 st "http://pacificadores.org/tenda_____00/"
-st "http://pacificadores.org/tenda_____00/controle"
+st "http://pacificadores.org/tenda_____00/controle"   # esperado: 301 para HTTPS e depois 404
 st "$B"
-st "$B/controle/"
-st "$B/controle.html"
+st "$B/controle"        # esperado 404 (endereço antigo)
+st "$B/controle.html"   # esperado 404
+st "$B/_painel.html"    # esperado 403
+st "$B/aaaaaaaaaaaaaaaaaaaaaaaaaaaa"   # esperado 404 (formato certo, endereço errado)
 echo "######## Arquivos e pastas que não deveriam abrir"
 for p in _lib.php .htaccess .ftp-deploy-sync-state.json cache/ cache/.htaccess cache/manifesto-publicado.json cache/publicacao.log cache/oidc-jwks.json cache/recebendo/ README.md .git/config .env scripts/publicar.mjs index.html~ assets/ assets/js/ assets/css/ assets/fonts/ assets/radio/ assets/radio/lista.json; do st "$B/$p"; done
 echo "######## Listagem de pastas"

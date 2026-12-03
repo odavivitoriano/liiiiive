@@ -5,11 +5,11 @@ Transmissão ao vivo da **tenda_____00**, direto da câmera do celular, sem áud
 | Página | Para quem |
 |---|---|
 | <https://pacificadores.org/tenda_____00/> | quem assiste (título, vídeo, data e hora de Brasília, link do Instagram; durante a live, botão de áudio e chat) |
-| `https://pacificadores.org/tenda_____00/controle#chave=…` | só quem transmite. O link completo, com a chave, **não fica no repositório** |
+| `https://pacificadores.org/tenda_____00/<endereço secreto>#chave=…` | só quem transmite. O endereço e a chave **não ficam no repositório** (o repositório é público) |
 
 ## Como transmitir
 
-1. No celular ou no Mac, abra o **link de controle completo** (com `#chave=` no final). Depois da primeira vez, o aparelho guarda a chave e basta abrir `pacificadores.org/tenda_____00/controle`.
+1. No celular ou no Mac, abra o **link de controle completo** (com `#chave=` no final). Depois da primeira vez, o aparelho guarda a chave e basta abrir o endereço secreto, sem a parte `#chave=…`.
 2. Permita a câmera. Ela abre em **prévia** (selo "Prévia · só você vê"): o público ainda não vê nada.
 3. Escolha a câmera na lista. No Mac, o iPhone aparece pela **Câmera de Continuidade** (iPhone perto do Mac, mesma conta Apple, Wi-Fi e Bluetooth ligados); se ele não aparecer na hora, a lista se atualiza sozinha quando ele conectar. A última câmera escolhida fica guardada.
 4. Toque em **Iniciar transmissão**. O selo vira "Ao vivo". Dá para trocar de câmera pela lista sem derrubar quem está assistindo.
@@ -29,7 +29,7 @@ celular (controle) ──vídeo direto (WebRTC)──▶ cada pessoa que assiste
 
 - O vídeo sai **do próprio celular para cada espectador**. Não passa por servidor nosso, mas cada pessoa usa um pouco do envio (upload) do celular: com ~1,2 Mbps por pessoa, um 4G/Wi-Fi bom aguenta umas 10 a 20 pessoas. O teto está em `site/assets/js/config.js` (`maxEspectadores`, `bitrate`); quem chega com a sala cheia vê "lotado" e tenta de novo sozinho.
 - Os dois aparelhos se encontram pelo servidor público e gratuito do PeerJS (`0.peerjs.com`). Algumas redes (sobretudo 4G de algumas operadoras) não deixam a conexão direta passar; se alguém ficar preso em "conectando", a saída é acrescentar um servidor TURN em `config.js`.
-- **Só a transmissão oficial aparece.** A página de quem assiste só aceita vídeo de quem provar que tem a chave do link de controle (assinatura ECDSA conferida no navegador). Se alguém abrir `/controle` sem a chave, não consegue transmitir para o público.
+- **Só a transmissão oficial aparece.** A página de quem assiste só aceita vídeo de quem provar que tem a chave do link de controle (assinatura ECDSA conferida no navegador). Mesmo que alguém achasse a página de controle, sem a chave não consegue transmitir para o público.
 - **Preto e branco:** filtro aplicado no vídeo das duas páginas.
 - **Áudio:** a câmera é aberta sem microfone. A transmissão leva uma faixa de áudio em silêncio; abrir o microfone só troca o silêncio pela voz, sem derrubar ninguém. Do lado de quem assiste, o navegador só toca som depois de um toque, por isso o botão **Áudio off/on** (ele liga rádio e voz juntas; se o microfone abrir com o áudio desligado, o botão pisca avisando).
 - **Rádio:** os MP3 ficam no próprio site. O controle conta a posição da rádio e manda para todos; cada pessoa toca o MP3 no mesmo ponto, então todo mundo ouve a mesma música ao mesmo tempo. Só toca durante a live.
@@ -41,7 +41,7 @@ celular (controle) ──vídeo direto (WebRTC)──▶ cada pessoa que assiste
 | Caminho | O que é |
 |---|---|
 | `site/index.html` | página de quem assiste |
-| `site/controle.html` | página de controle (aberta em `/controle`) |
+| `site/_painel.html`, `site/painel.php` | página de controle; o `painel.php` só a entrega no endereço secreto (guarda apenas o resumo SHA-256 dele) e responde 404 para qualquer outro |
 | `site/assets/js/config.js` | sala, chave pública, limite de espectadores, qualidade e servidores |
 | `site/assets/js/assistir.js` · `controle.js` · `comum.js` | lógica das páginas |
 | `site/assets/js/peerjs.min.js` | PeerJS 1.5.5 (licença MIT, incluída) |
@@ -49,7 +49,7 @@ celular (controle) ──vídeo direto (WebRTC)──▶ cada pessoa que assiste
 | `scripts/auditoria.sh`, `.github/workflows/auditoria.yml` | auditoria de segurança do site no ar (só leitura) |
 | `site/assets/radio/` | MP3 da rádio (ver *Rádio* abaixo); `lista.json` é montado no GitHub |
 | `scripts/radio.mjs` | monta `lista.json` (ordem, título e duração dos MP3) antes de publicar |
-| `site/.htaccess` | HTTPS, rota `/controle`, cabeçalhos de segurança (só a página de controle pode pedir a câmera) |
+| `site/.htaccess` | HTTPS, rota do endereço secreto, cabeçalhos de segurança (só a página de controle pode pedir a câmera) |
 | `site/publicar.php`, `site/_lib.php`, `scripts/publicar.mjs` | publicação por HTTPS, igual ao lira-site |
 | `.github/workflows/deploy.yml` | envio automático para a Locaweb a cada alteração em `site/` |
 
@@ -78,7 +78,7 @@ Auditoria feita em 02/12/2026. Para repetir os testes no site no ar (só leitura
 **Servidor (Locaweb)**
 - Só HTTPS (TLS 1.2 e 1.3); HTTP redireciona. Arquivos que começam com `.` ou `_`, a pasta `cache/` e as pastas sem `index.html` não abrem (403), e não há listagem de pastas.
 - Cabeçalhos em tudo: política de conteúdo (só arquivos do próprio site + o servidor de sinalização), Trusted Types (bloqueia injeção de HTML por script), `nosniff`, HSTS, `Cross-Origin-Opener-Policy` e `Cross-Origin-Resource-Policy`.
-- A página de controle não pode ser aberta dentro de outra página (nem do próprio pacificadores.org), fica fora dos buscadores e é a única que pode pedir câmera e microfone.
+- A página de controle só abre no endereço secreto (28 letras e números sorteados; `/controle` não existe mais) e não pode ser aberta dentro de outra página (nem do próprio pacificadores.org), fica fora dos buscadores e é a única que pode pedir câmera e microfone.
 - `publicar.php` só aceita o GitHub Actions deste repositório (token OIDC assinado pelo GitHub, branch `main`, `deploy.yml`) e não mostra erros do PHP.
 
 **Publicação (GitHub)**
@@ -101,6 +101,10 @@ Auditoria feita em 02/12/2026. Para repetir os testes no site no ar (só leitura
 - **Mesmo endereço que o WordPress:** o pacificadores.org principal é WordPress. Uma falha num plugin de lá rodaria no mesmo "endereço" destas páginas; a chave não pode ser copiada, mas poderia ser usada enquanto essa página estivesse aberta no mesmo navegador. O isolamento completo seria publicar em um subdomínio próprio (ex.: `tenda.pacificadores.org`). Até lá: abra o controle num navegador em que você não fica logado no painel do WordPress.
 - **Servidor de sinalização público (PeerJS):** só apresenta os aparelhos (o vídeo e o chat não passam por ele), mas é um serviço de terceiros: se cair, ninguém novo consegue entrar.
 
-## Trocar a chave de controle
+## Trocar o link de controle
 
-Se o link de controle vazar: gere um novo par de chaves ECDSA P-256, coloque a parte pública (`x`, `y`) em `chavePublica` no `config.js` e monte o novo link com a parte privada: `…/tenda_____00/controle#chave=<d>`. O link antigo deixa de valer assim que o site for publicado de novo. Nos celulares que já tinham a chave antiga guardada, basta abrir o link novo uma vez.
+Última troca: 03/12/2026. Se o link de controle vazar:
+
+1. Sorteie um endereço novo (28 caracteres de `a-z` e `0-9`) e coloque em `RESUMO`, no `painel.php`, o SHA-256 de `tenda_____00|controle|<endereço>`. O endereço em si não entra no repositório.
+2. Gere um novo par de chaves ECDSA P-256 e coloque a parte pública (`x`, `y`) em `chavePublica` no `config.js` (e suba o `?v=` do `config.js` no `index.html` e no `_painel.html`, para ninguém ficar com a chave velha em cache).
+3. Monte o link novo: `https://pacificadores.org/tenda_____00/<endereço>#chave=<d>`. O link antigo deixa de valer assim que o site for publicado de novo. Nos celulares que já tinham a chave antiga guardada, basta abrir o link novo uma vez.

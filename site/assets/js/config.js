@@ -18,8 +18,8 @@ window.TENDA = {
   chavePublica: {
     kty: "EC",
     crv: "P-256",
-    x: "buQn9AlLjcLC2vh41xWkJgsXKdJYlY3enX_9hayWrDc",
-    y: "goCHDAA-1FazFFqyrIQ_TMH7fNn1FJh3rooKxbBp_HA",
+    x: "UQ7eYTDt7Dsey91cBFsGeec2CIf4DGQ34BM_7LqLvLI",
+    y: "FBVG26JOvNCeCq35iuyGUKXIR8wx2HupGL2NR2qktr4",
   },
   maxEspectadores: 20,
   bitrate: 1200000,
