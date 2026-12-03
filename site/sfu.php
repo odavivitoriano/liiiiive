@@ -180,8 +180,13 @@ function cf($metodo, $caminho, $dados = null, $token = null, $url = null, $toler
     }
     return $j;
 }
+// Primeiro erro por faixa, no formato "faixa:código:descrição" (sem nada que não seja texto simples)
 function erro_nas_faixas($j) {
-    if (!empty($j['tracks'])) foreach ($j['tracks'] as $t) if (!empty($t['errorCode'])) return preg_replace('/[^A-Za-z0-9_ .:-]/', '', (string) $t['errorCode']);
+    if (!empty($j['tracks'])) foreach ($j['tracks'] as $t) if (!empty($t['errorCode'])) {
+        $txt = (isset($t['trackName']) ? $t['trackName'] : '?') . ':' . $t['errorCode'] . ':' . (isset($t['errorDescription']) ? $t['errorDescription'] : '');
+        error_log('tenda_____00 sfu: faixa → ' . $txt);
+        return substr(preg_replace('/[^A-Za-z0-9_ .:-]/', '', (string) $txt), 0, 160);
+    }
     return null;
 }
 function sdp_ok($s) { return is_string($s) && strlen($s) < 60000 && strncmp($s, 'v=0', 3) === 0; }
@@ -265,8 +270,8 @@ case 'assistir': {
     $sessao = $s['sessionId'];
     $simulcast = array('preferredRid' => $qualidade, 'priorityOrdering' => 'asciibetical', 'ridNotAvailable' => 'asciibetical');
     $t = cf('POST', '/sessions/' . rawurlencode($sessao) . '/tracks/new', array('tracks' => array(
-        array('location' => 'remote', 'sessionId' => $pub, 'trackName' => 'video', 'simulcast' => $simulcast),
-        array('location' => 'remote', 'sessionId' => $pub, 'trackName' => 'audio'),
+        array('location' => 'remote', 'sessionId' => $pub, 'trackName' => 'video', 'kind' => 'video', 'simulcast' => $simulcast),
+        array('location' => 'remote', 'sessionId' => $pub, 'trackName' => 'audio', 'kind' => 'audio'),
     )));
     if ($erro = erro_nas_faixas($t)) responde(503, array('erro' => 'ainda-nao', 'detalhe' => $erro));
     if (empty($t['sessionDescription']['sdp'])) responde(502, array('erro' => 'cloudflare', 'detalhe' => 'sem-oferta'));
