@@ -174,6 +174,9 @@ window.Sfu = (() => {
       trocando = false;
     }
     function aoMudarTela() { aplica(); }
+    // Se a qualidade pedida ainda não estava saindo quando entrou, a Cloudflare manda outra:
+    // depois de 10 s, pede de novo a certa
+    setTimeout(() => { if (!fechado) { aplicado = -1; aplica(); } }, 10000);
     addEventListener("resize", aoMudarTela);
     document.addEventListener("visibilitychange", aoMudarTela);
 
